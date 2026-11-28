@@ -171,10 +171,20 @@ function ProductCard({ product }) {
         </div>
 
         {/* Tag Badge */}
-        <div className="flex items-center gap-1.5 mb-1">
+        <div className="flex flex-wrap items-center gap-1 mb-1">
           <span className="bg-[#f6df9d] text-stone-900 text-[10px] sm:text-[11px] font-medium px-2 sm:px-2.5 py-0.5 rounded-full inline-block">
             {badgeLabel}
           </span>
+          {product.is_free_delivery === true && (
+            <span className="bg-[#113820] text-white text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full inline-block tracking-wide">
+              FREE DELIVERY
+            </span>
+          )}
+          {product.same_day_eligible === true && (
+            <span className="bg-emerald-100 text-[#113820] border border-emerald-200 text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full inline-block">
+              GET IT TODAY
+            </span>
+          )}
         </div>
 
         {/* Title */}

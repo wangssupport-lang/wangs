@@ -65,12 +65,12 @@ export default function ProductDetailPage() {
   }, [slug]);
 
   useEffect(() => {
-    // Load recommendations
-    api.getProducts({ is_active: true })
+    // Load lower-priced affordable alternatives (sorted by real price ascending)
+    api.getProducts({ ordering: 'price_asc', in_stock: 'true' })
       .then((res) => {
         const list = Array.isArray(res) ? res : res?.results || [];
-        const others = list.filter((p) => p.slug !== slug);
-        setRecommendations(others.slice(0, 3));
+        const others = list.filter((p) => p.slug !== slug && p.is_in_stock !== false);
+        setRecommendations(others.slice(0, 4));
       })
       .catch((err) => console.error('Could not load recommendations', err));
   }, [slug]);
@@ -141,10 +141,10 @@ export default function ProductDetailPage() {
   const activeOption = sizeOptions.find((s) => s.label === selectedSize) || sizeOptions[0];
   const displayPrice = activeOption.price;
 
-  const makerName = product.manufacturer?.business_name || product.manufacturer?.name || 'Apeno Kikon';
-  const village = product.manufacturer?.location_district || 'Khonoma, Nagaland';
-  const rating = product.average_rating ? parseFloat(product.average_rating).toFixed(1) : '4.9';
-  const reviewsCount = product.reviews_count || product.reviews?.length || 18;
+  const makerName = product.manufacturer?.business_name || product.manufacturer?.name || 'Verified Seller';
+  const village = product.manufacturer?.location_district || '';
+  const reviewsCount = Number(product.reviews_count ?? product.reviews?.length ?? 0);
+  const rating = reviewsCount > 0 && product.average_rating ? parseFloat(product.average_rating).toFixed(1) : null;
 
   const handleAddToCart = async () => {
     if (!inStock || adding) return;
@@ -398,20 +398,42 @@ export default function ProductDetailPage() {
               {product.title}
             </h1>
             <p className="text-xs sm:text-sm text-stone-600 font-medium">
-              Made by {makerName} · {village} · ★ {rating} ({reviewsCount} reviews)
+              Made by {makerName}
+              {village ? ` · ${village}` : ''}
+              {rating ? ` · ★ ${rating} (${reviewsCount} ${reviewsCount === 1 ? 'review' : 'reviews'})` : ' · Be the first to review this product'}
             </p>
           </div>
 
           {/* Price */}
-          <div className="flex items-baseline gap-3">
-            <span className="font-serif text-3xl sm:text-4xl font-bold text-stone-900">
-              ₹{displayPrice}
-            </span>
-            {activeOption.label && (
-              <span className="text-xs font-semibold text-stone-600 bg-stone-100 border border-stone-200 px-2.5 py-0.5 rounded-full">
-                Net Qty: {activeOption.label}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <span className="font-serif text-3xl sm:text-4xl font-bold text-stone-900">
+                ₹{displayPrice}
               </span>
-            )}
+              {product.mrp && Number(product.mrp) > Number(displayPrice) && (
+                <span className="text-sm text-stone-400 line-through">
+                  ₹{Math.round(Number(product.mrp))}
+                </span>
+              )}
+              {activeOption.label && (
+                <span className="text-xs font-semibold text-stone-600 bg-stone-100 border border-stone-200 px-2.5 py-0.5 rounded-full">
+                  Net Qty: {activeOption.label}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {product.is_free_delivery === true && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#113820] text-white text-[11px] font-bold tracking-wide">
+                  <Truck size={12} /> FREE DELIVERY
+                </span>
+              )}
+              {product.same_day_eligible === true && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-[#113820] border border-emerald-200 text-[11px] font-bold">
+                  <Clock size={12} /> GET IT TODAY · Delivery charge confirmed separately
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Product Description */}

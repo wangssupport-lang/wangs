@@ -874,6 +874,33 @@ class ProductReviewSerializer(serializers.ModelSerializer):
         ]
 
 
+def _get_free_delivery_sets():
+    from django.core.cache import cache
+    cached = cache.get('free_delivery_sets_v1')
+    if cached is not None:
+        return cached
+    rates = DeliveryRate.objects.filter(
+        is_active=True,
+        approval_status=DeliveryRate.ApprovalStatus.APPROVED,
+        is_free_delivery=True,
+    ).values_list('scope', 'product_id', 'manufacturer_id')
+    prod_ids = set()
+    mfg_ids = set()
+    for scope, pid, mid in rates:
+        if scope == DeliveryRate.Scope.PRODUCT_SPECIFIC and pid:
+            prod_ids.add(pid)
+        elif scope == DeliveryRate.Scope.MANUFACTURER_ZONE and mid:
+            mfg_ids.add(mid)
+    res = (prod_ids, mfg_ids)
+    cache.set('free_delivery_sets_v1', res, 60)
+    return res
+
+
+def _is_product_free_delivery(obj):
+    prod_ids, mfg_ids = _get_free_delivery_sets()
+    return (obj.id in prod_ids) or (obj.manufacturer_id in mfg_ids)
+
+
 class ProductSerializer(serializers.ModelSerializer):
     category = CategorySerializer(read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
@@ -885,6 +912,7 @@ class ProductSerializer(serializers.ModelSerializer):
     reviews_count = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
     is_in_stock = serializers.BooleanField(read_only=True)
+    is_free_delivery = serializers.SerializerMethodField()
     pricing_breakdown = serializers.SerializerMethodField()
     primary_image_url = serializers.CharField(required=False, allow_blank=True)
 
@@ -968,30 +996,31 @@ class ProductSerializer(serializers.ModelSerializer):
             'contains_non_veg_substance',
             'ingredients', 'allergens', 'storage_instructions', 'shelf_life',
             'stock_quantity', 'status', 'is_active', 'is_featured', 'is_bestseller', 'is_deal_of_the_day',
+            'same_day_eligible', 'is_free_delivery',
             'primary_image_url', 'category', 'category_id', 'manufacturer',
             'images', 'reviews', 'reviews_count', 'average_rating', 'is_in_stock',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'slug', 'pricing_breakdown', 'created_at', 'updated_at']
 
+    def get_is_free_delivery(self, obj):
+        return _is_product_free_delivery(obj)
+
     def get_pricing_breakdown(self, obj):
         rate = Decimal('10.00')
         if hasattr(obj, 'manufacturer') and obj.manufacturer and obj.manufacturer.commission_rate_override is not None:
             rate = obj.manufacturer.commission_rate_override
-        deliv = getattr(obj, 'delivery_charge', None) or Decimal('50.00')
         base = getattr(obj, 'base_price', None)
         if base is None:
-            without_deliv = max(Decimal('0.00'), obj.price - deliv)
-            base = (without_deliv / (Decimal('1.00') + rate / Decimal('100.00'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            base = (obj.price / (Decimal('1.00') + rate / Decimal('100.00'))).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         comm = ((base * rate) / Decimal('100.00')).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
         return {
             'seller_base_payout': str(base),
             'platform_commission': str(comm),
             'commission_rate': str(rate),
-            'delivery_charge': str(deliv),
             'customer_actual_price': str(obj.price),
-            'customer_delivery_fee': '0.00',
-            'formula': f"₹{base} (Base) + ₹{comm} ({rate}% Comm) + ₹{deliv} (Delivery) = ₹{obj.price} (Actual Price)",
+            'is_free_delivery': _is_product_free_delivery(obj),
+            'formula': f"₹{base} (Base) + ₹{comm} ({rate}% Comm) = ₹{obj.price} (Product Price)",
         }
 
     def get_reviews_count(self, obj):
@@ -1067,7 +1096,11 @@ class ProductListSerializer(serializers.ModelSerializer):
     reviews_count = serializers.SerializerMethodField()
     average_rating = serializers.SerializerMethodField()
     is_in_stock = serializers.BooleanField(read_only=True)
+    is_free_delivery = serializers.SerializerMethodField()
     primary_image_url = serializers.SerializerMethodField()
+
+    def get_is_free_delivery(self, obj):
+        return _is_product_free_delivery(obj)
 
     def get_primary_image_url(self, obj):
         raw = str(obj.primary_image_url or '').strip()
@@ -1082,7 +1115,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             'price', 'mrp', 'weight_grams', 'net_quantity_options',
             'spice_level', 'dietary_type', 'contains_non_veg_substance',
             'stock_quantity', 'status', 'is_active', 'is_featured',
-            'is_bestseller', 'is_deal_of_the_day', 'same_day_eligible',
+            'is_bestseller', 'is_deal_of_the_day', 'same_day_eligible', 'is_free_delivery',
             'primary_image_url', 'category', 'manufacturer',
             'reviews_count', 'average_rating', 'is_in_stock',
             'created_at', 'updated_at',
@@ -1219,6 +1252,8 @@ class OrderSerializer(serializers.ModelSerializer):
             'payment_status', 'payment_method', 'tracking_number', 'courier_partner', 'dispatch_notes',
             'shipping_rate', 'shipping_delivery_method', 'shipping_estimated_delivery',
             'shipping_package_count', 'shipping_breakdown', 'cashfree_split_data',
+            'same_day_fee_status', 'same_day_fee_confirmed_at',
+            'same_day_customer_responded_at', 'same_day_fee_notes',
             'items', 'units', 'created_at', 'updated_at'
         ]
         read_only_fields = [
@@ -1227,6 +1262,8 @@ class OrderSerializer(serializers.ModelSerializer):
             'total_amount', 'platform_commission_total', 'manufacturer_payout_total',
             'shipping_rate', 'shipping_delivery_method', 'shipping_estimated_delivery',
             'shipping_package_count', 'shipping_breakdown',
+            'same_day_fee_status', 'same_day_fee_confirmed_at',
+            'same_day_customer_responded_at', 'same_day_fee_notes',
             'created_at', 'updated_at'
         ]
 

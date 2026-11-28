@@ -806,6 +806,11 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             except Exception:
                 pass
 
+        if self.request.query_params.get('free_delivery') == 'true':
+            from .serializers import _get_free_delivery_sets
+            free_prod_ids, free_mfg_ids = _get_free_delivery_sets()
+            qs = qs.filter(Q(id__in=free_prod_ids) | Q(manufacturer_id__in=free_mfg_ids))
+
         in_stock_only = self.request.query_params.get('in_stock')
         if in_stock_only == 'true':
             qs = qs.filter(stock_quantity__gt=0)
@@ -1218,14 +1223,13 @@ class CheckoutShippingQuoteView(views.APIView):
             quote['is_deliverable'] = False
             quote['error'] = quote['same_day_reason']
 
-        # Wangs customer policy: 100% Free Delivery to all customers!
-        # Courier costs are incorporated into the original product listed price.
         if quote.get('is_deliverable'):
-            quote['courier_cost_allowance'] = quote.get('total_delivery_fee', '0.00')
-            quote['total_delivery_fee'] = '0.00'
-            quote['customer_charged_fee'] = '0.00'
-            quote['is_free_to_customer'] = True
-            quote['customer_delivery_badge'] = '100% Free Express Delivery'
+            fee_dec = Decimal(str(quote.get('total_delivery_fee', '0.00') or '0.00'))
+            is_free = fee_dec == Decimal('0.00')
+            quote['total_delivery_fee'] = str(fee_dec.quantize(Decimal('0.01')))
+            quote['customer_charged_fee'] = quote['total_delivery_fee']
+            quote['is_free_to_customer'] = is_free
+            quote['customer_delivery_badge'] = 'FREE DELIVERY' if is_free else ''
         return Response(quote)
 
 
@@ -2497,6 +2501,11 @@ class ManufacturerOrdersView(views.APIView):
                 'fulfillment_status': item.fulfillment_status,
                 'order_status': item.order.status,
                 'order_payment_status': item.order.payment_status,
+                'shipping_delivery_method': item.order.shipping_delivery_method,
+                'same_day_fee_status': item.order.same_day_fee_status,
+                'order_delivery_fee': str(item.order.delivery_fee),
+                'order_total_amount': str(item.order.total_amount),
+                'same_day_fee_notes': item.order.same_day_fee_notes,
                 # Seller Dispatch Snapshot for Printing Parcel Shipping Label
                 'seller_business_name': profile.business_name,
                 'seller_contact_phone': profile.contact_phone,
@@ -2548,6 +2557,20 @@ class ManufacturerOrdersView(views.APIView):
                 order.status = Order.Status.CANCELLED
 
             order.save()
+
+            AuditLog.objects.create(
+                user=request.user,
+                action='SELLER_ORDER_FULFILLMENT_UPDATED',
+                target_model='OrderItem',
+                target_id=str(item.id),
+                details={
+                    'order_number': order.order_number,
+                    'fulfillment_status': new_status,
+                    'tracking_number': order.tracking_number,
+                    'seller': profile.business_name,
+                },
+                ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+            )
 
             # Dispatch notification email to customer for every update on delivery / fulfillment process
             try:
@@ -2940,7 +2963,22 @@ class AdminManufacturerViewSet(viewsets.ModelViewSet):
                 details__email__iexact=em
             ).delete()
 
+        mfg_id = mfg.id
+        business_name = mfg.business_name
         mfg.delete()
+        if user and not user.is_staff:
+            user.can_sell = False
+            if user.role == User.Role.MANUFACTURER:
+                user.role = User.Role.CUSTOMER
+            user.save(update_fields=['can_sell', 'role'])
+        AuditLog.objects.create(
+            user=request.user,
+            action='ADMIN_SELLER_DELETED',
+            target_model='ManufacturerProfile',
+            target_id=str(mfg_id),
+            details={'business_name': business_name, 'contact_email': contact_email},
+            ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -3852,9 +3890,98 @@ class AdminSettlementsView(views.APIView):
 class AdminAuditLogsView(views.APIView):
     permission_classes = [IsAdminUserRole]
 
+    @staticmethod
+    def _resolve_actor_role(user, seller_profile=None):
+        if user is not None:
+            role = getattr(user, 'role', '') or ''
+            if role == User.Role.MANUFACTURER or hasattr(user, 'manufacturer_profile'):
+                return 'SELLER'
+            if role == User.Role.CUSTOMER:
+                return 'CUSTOMER'
+            if role == 'DELIVERY':
+                return 'COURIER'
+            if role == User.Role.ADMIN or user.is_staff or user.is_superuser:
+                return 'ADMIN'
+        if seller_profile is not None:
+            return 'SELLER'
+        return 'SYSTEM'
+
     def get(self, request):
-        logs = AuditLog.objects.select_related('user').order_by('-created_at')[:50]
-        return Response(AuditLogSerializer(logs, many=True).data)
+        role_filter = (request.query_params.get('role') or 'ALL').strip().upper()
+        source_filter = (request.query_params.get('source') or 'ALL').strip().upper()
+        search_q = (request.query_params.get('q') or '').strip().lower()
+        try:
+            limit = min(max(int(request.query_params.get('limit') or 250), 1), 500)
+        except (TypeError, ValueError):
+            limit = 250
+
+        entries = []
+
+        if source_filter in ('ALL', 'SYSTEM'):
+            sys_qs = AuditLog.objects.select_related('user', 'user__manufacturer_profile').order_by('-created_at')[:limit]
+            for log in sys_qs:
+                user = log.user
+                mfg = getattr(user, 'manufacturer_profile', None) if user else None
+                actor_role = self._resolve_actor_role(user, mfg)
+                entries.append({
+                    'id': f'sys-{log.id}',
+                    'source': 'SYSTEM',
+                    'action': log.action,
+                    'target_model': log.target_model,
+                    'target_id': log.target_id,
+                    'username': user.username if user else 'System',
+                    'actor_email': user.email if user else '',
+                    'actor_role': actor_role,
+                    'seller_name': mfg.business_name if mfg else '',
+                    'details': log.details or {},
+                    'ip_address': log.ip_address or '',
+                    'created_at': log.created_at,
+                })
+
+        if source_filter in ('ALL', 'FINANCIAL'):
+            from .models import FinancialAuditLog
+            fin_qs = FinancialAuditLog.objects.select_related('actor', 'actor__manufacturer_profile', 'seller').order_by('-created_at')[:limit]
+            for flog in fin_qs:
+                actor = flog.actor
+                mfg = flog.seller or (getattr(actor, 'manufacturer_profile', None) if actor else None)
+                actor_role = self._resolve_actor_role(actor, mfg)
+                entries.append({
+                    'id': f'fin-{flog.id}',
+                    'source': 'FINANCIAL',
+                    'action': flog.action,
+                    'target_model': flog.target_model,
+                    'target_id': flog.target_id,
+                    'username': actor.username if actor else (mfg.business_name if mfg else 'System'),
+                    'actor_email': actor.email if actor else '',
+                    'actor_role': actor_role,
+                    'seller_name': mfg.business_name if mfg else '',
+                    'details': {
+                        'reason': flog.reason,
+                        'previous_state': flog.previous_state,
+                        'new_state': flog.new_state,
+                    },
+                    'ip_address': flog.ip_address or '',
+                    'created_at': flog.created_at,
+                })
+
+        entries.sort(key=lambda item: item['created_at'], reverse=True)
+
+        if role_filter != 'ALL':
+            entries = [e for e in entries if e['actor_role'] == role_filter]
+
+        if search_q:
+            entries = [
+                e for e in entries
+                if search_q in (e['action'] or '').lower()
+                or search_q in (e['target_model'] or '').lower()
+                or search_q in (e['target_id'] or '').lower()
+                or search_q in (e['username'] or '').lower()
+                or search_q in (e['actor_email'] or '').lower()
+                or search_q in (e['seller_name'] or '').lower()
+                or search_q in str(e['details'] or '').lower()
+            ]
+
+        return Response(entries[:limit])
 
 
 class MaintenanceNotifyView(views.APIView):
@@ -5049,6 +5176,24 @@ class PaymentCreateOrderView(views.APIView):
 
         if order.payment_status == Order.PaymentStatus.PAID:
             return Response({'detail': 'Order is already paid.'}, status=400)
+
+        if order.same_day_fee_status in (
+            Order.SameDayFeeStatus.PENDING_SELLER_QUOTE,
+            Order.SameDayFeeStatus.SELLER_QUOTED,
+            Order.SameDayFeeStatus.CUSTOMER_REJECTED,
+        ):
+            msg_map = {
+                Order.SameDayFeeStatus.PENDING_SELLER_QUOTE: 'Waiting for seller to confirm Get It Today delivery charge before payment.',
+                Order.SameDayFeeStatus.SELLER_QUOTED: 'Please review and accept the seller-confirmed Get It Today delivery charge before payment.',
+                Order.SameDayFeeStatus.CUSTOMER_REJECTED: 'This Get It Today order was cancelled after rejecting the delivery charge.',
+            }
+            return Response(
+                {
+                    'detail': msg_map[order.same_day_fee_status],
+                    'same_day_fee_status': order.same_day_fee_status,
+                },
+                status=400,
+            )
 
         provider = request.data.get('provider')
         return_url = request.data.get('return_url') or getattr(settings, 'FRONTEND_BASE_URL', 'https://wangs.in')
@@ -6626,6 +6771,235 @@ class AdminComplaintActionView(views.APIView):
             'refund_amount': str(c.refund_amount),
             'message': f'Complaint {c.complaint_reference} updated to {c.get_status_display()}.',
         })
+
+
+class ManufacturerSameDayFeeView(views.APIView):
+    """
+    POST /api/manufacturer/orders/same-day-fee/
+    Seller confirms/submits the Get It Today delivery fee for an order before customer payment.
+    Locked once customer accepts or pays.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        from decimal import Decimal, InvalidOperation
+
+        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        order_number = (request.data.get('order_number') or '').strip()
+        raw_fee = request.data.get('delivery_fee')
+        notes = (request.data.get('notes') or '').strip()
+
+        if not order_number:
+            return Response({'detail': 'order_number is required.'}, status=400)
+        if raw_fee is None or str(raw_fee).strip() == '':
+            return Response({'detail': 'delivery_fee is required.'}, status=400)
+
+        try:
+            fee = Decimal(str(raw_fee)).quantize(Decimal('0.01'))
+        except (InvalidOperation, TypeError, ValueError):
+            return Response({'detail': 'delivery_fee must be a valid decimal amount.'}, status=400)
+
+        if fee < Decimal('0.00'):
+            return Response({'detail': 'delivery_fee cannot be negative.'}, status=400)
+
+        with transaction.atomic():
+            order = Order.objects.select_for_update().filter(order_number=order_number).first()
+            if not order:
+                return Response({'detail': f'Order {order_number} not found.'}, status=404)
+
+            if not order.items.filter(manufacturer=profile).exists():
+                return Response({'detail': 'You do not have items in this order.'}, status=403)
+
+            if order.same_day_fee_status == Order.SameDayFeeStatus.NOT_APPLICABLE:
+                return Response({'detail': 'This order is not a Get It Today delivery request.'}, status=400)
+
+            if order.payment_status == Order.PaymentStatus.PAID or order.same_day_fee_status == Order.SameDayFeeStatus.CUSTOMER_ACCEPTED:
+                return Response({'detail': 'Delivery fee is locked after customer acceptance or payment.'}, status=400)
+
+            if order.same_day_fee_status == Order.SameDayFeeStatus.CUSTOMER_REJECTED or order.status == Order.Status.CANCELLED:
+                return Response({'detail': 'Cannot update delivery fee for a cancelled/rejected request.'}, status=400)
+
+            order.delivery_fee = fee
+            order.total_amount = max(
+                Decimal('0.00'),
+                (
+                    order.items_subtotal
+                    - order.discount_amount
+                    - order.credit_discount_amount
+                    + order.customer_platform_fee
+                    + fee
+                ).quantize(Decimal('0.01'))
+            )
+            order.same_day_fee_status = Order.SameDayFeeStatus.SELLER_QUOTED
+            order.same_day_fee_confirmed_at = timezone.now()
+            order.same_day_fee_notes = notes
+            order.save(update_fields=[
+                'delivery_fee', 'total_amount', 'same_day_fee_status',
+                'same_day_fee_confirmed_at', 'same_day_fee_notes', 'updated_at',
+            ])
+            AuditLog.objects.create(
+                user=request.user,
+                action='SELLER_SAME_DAY_FEE_QUOTED',
+                target_model='Order',
+                target_id=str(order.id),
+                details={
+                    'order_number': order.order_number,
+                    'delivery_fee': str(order.delivery_fee),
+                    'total_amount': str(order.total_amount),
+                    'seller': profile.business_name,
+                    'notes': notes,
+                },
+                ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+            )
+
+        return Response({
+            'order_number': order.order_number,
+            'delivery_fee': str(order.delivery_fee),
+            'total_amount': str(order.total_amount),
+            'same_day_fee_status': order.same_day_fee_status,
+            'same_day_fee_notes': order.same_day_fee_notes,
+            'message': 'Get It Today delivery charge sent to customer for confirmation.',
+        })
+
+
+class CustomerSameDayFeeDecisionView(views.APIView):
+    """
+    POST /api/orders/<str:order_number>/same-day-decision/
+    Customer explicitly accepts or cancels a seller-quoted Get It Today delivery charge.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, order_number):
+        decision = (request.data.get('decision') or '').strip().lower()
+        if decision not in ('accept', 'cancel'):
+            return Response({'detail': "decision must be 'accept' or 'cancel'."}, status=400)
+
+        with transaction.atomic():
+            order = Order.objects.select_for_update().filter(order_number=order_number).first()
+            if not order:
+                return Response({'detail': f'Order {order_number} not found.'}, status=404)
+
+            if order.user_id:
+                if not request.user.is_authenticated or (request.user.id != order.user_id and not request.user.is_staff):
+                    return Response({'detail': 'Permission denied for this order.'}, status=403)
+
+            if order.same_day_fee_status == Order.SameDayFeeStatus.NOT_APPLICABLE:
+                return Response({'detail': 'This order is not a Get It Today request.'}, status=400)
+
+            if order.payment_status == Order.PaymentStatus.PAID:
+                return Response({'detail': 'Order is already paid.'}, status=400)
+
+            if decision == 'accept':
+                if order.same_day_fee_status != Order.SameDayFeeStatus.SELLER_QUOTED:
+                    return Response(
+                        {'detail': 'Delivery charge must be confirmed by the seller before you can accept.'},
+                        status=400,
+                    )
+                order.same_day_fee_status = Order.SameDayFeeStatus.CUSTOMER_ACCEPTED
+                order.same_day_customer_responded_at = timezone.now()
+                order.save(update_fields=['same_day_fee_status', 'same_day_customer_responded_at', 'updated_at'])
+                AuditLog.objects.create(
+                    user=request.user if request.user.is_authenticated else order.user,
+                    action='CUSTOMER_SAME_DAY_FEE_ACCEPTED',
+                    target_model='Order',
+                    target_id=str(order.id),
+                    details={
+                        'order_number': order.order_number,
+                        'delivery_fee': str(order.delivery_fee),
+                        'total_amount': str(order.total_amount),
+                    },
+                    ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+                )
+                return Response({
+                    'order_number': order.order_number,
+                    'same_day_fee_status': order.same_day_fee_status,
+                    'delivery_fee': str(order.delivery_fee),
+                    'total_amount': str(order.total_amount),
+                    'message': 'Delivery charge accepted. You may now proceed to payment.',
+                })
+
+            # decision == 'cancel'
+            if order.same_day_fee_status == Order.SameDayFeeStatus.CUSTOMER_REJECTED:
+                return Response({'detail': 'Order is already cancelled.'}, status=400)
+
+            # Restore reserved stock
+            from django.db.models import F
+            for item in order.items.select_related('product').all():
+                if item.product:
+                    Product.objects.filter(id=item.product_id).update(
+                        stock_quantity=F('stock_quantity') + item.quantity
+                    )
+                item.fulfillment_status = OrderItem.FulfillmentStatus.CANCELLED
+                item.save(update_fields=['fulfillment_status'])
+
+            order.same_day_fee_status = Order.SameDayFeeStatus.CUSTOMER_REJECTED
+            order.same_day_customer_responded_at = timezone.now()
+            order.status = Order.Status.CANCELLED
+            order.save(update_fields=[
+                'same_day_fee_status', 'same_day_customer_responded_at', 'status', 'updated_at'
+            ])
+            AuditLog.objects.create(
+                user=request.user if request.user.is_authenticated else order.user,
+                action='CUSTOMER_SAME_DAY_FEE_CANCELLED',
+                target_model='Order',
+                target_id=str(order.id),
+                details={
+                    'order_number': order.order_number,
+                    'delivery_fee': str(order.delivery_fee),
+                },
+                ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+            )
+
+        return Response({
+            'order_number': order.order_number,
+            'same_day_fee_status': order.same_day_fee_status,
+            'status': order.status,
+            'message': 'Get It Today request cancelled.',
+        })
+
+
+class AdminSameDayRequestsView(views.APIView):
+    """
+    GET /api/admin/same-day-requests/
+    Admin visibility into all Get It Today requests, seller delivery fee quotes,
+    customer acceptances/cancellations, and completed deliveries.
+    """
+    permission_classes = [IsAdminUserRole]
+
+    def get(self, request):
+        qs = (
+            Order.objects.exclude(same_day_fee_status=Order.SameDayFeeStatus.NOT_APPLICABLE)
+            .prefetch_related('items__manufacturer')
+            .order_by('-created_at')[:100]
+        )
+        results = []
+        for order in qs:
+            sellers = sorted({
+                item.manufacturer.business_name
+                for item in order.items.all()
+                if item.manufacturer
+            })
+            results.append({
+                'id': order.id,
+                'order_number': order.order_number,
+                'customer_name': order.customer_name,
+                'customer_phone': order.customer_phone,
+                'shipping_city': order.shipping_city,
+                'shipping_postal_code': order.shipping_postal_code,
+                'sellers': sellers,
+                'items_subtotal': str(order.items_subtotal),
+                'delivery_fee': str(order.delivery_fee),
+                'total_amount': str(order.total_amount),
+                'same_day_fee_status': order.same_day_fee_status,
+                'same_day_fee_notes': order.same_day_fee_notes,
+                'same_day_fee_confirmed_at': order.same_day_fee_confirmed_at,
+                'same_day_customer_responded_at': order.same_day_customer_responded_at,
+                'payment_status': order.payment_status,
+                'status': order.status,
+                'created_at': order.created_at,
+            })
+        return Response({'count': len(results), 'requests': results})
+
 
 
 

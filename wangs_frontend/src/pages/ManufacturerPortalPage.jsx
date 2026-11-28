@@ -288,52 +288,33 @@ export default function ManufacturerPortalPage() {
     }
     const base = parseFloat(val) || 0;
     const comm = Math.round((base * commissionRate) / 100);
-    const dCharge = getEffectiveDeliveryFee(newProd.delivery_charge);
-    const actual = Math.max(minProductPrice, Math.round(base + comm + dCharge));
+    const actual = Math.max(minProductPrice, Math.round(base + comm));
     setNewProd((prev) => ({
       ...prev,
       base_price: val,
       price: String(actual),
-      mrp: prev.mrp && parseFloat(prev.mrp) > actual ? prev.mrp : String(actual + 50)
     }));
   };
 
   const handleActualPriceChange = (val) => {
     if (val === '') {
-      setNewProd((prev) => ({ ...prev, price: '', base_price: '', mrp: '' }));
+      setNewProd((prev) => ({ ...prev, price: '', base_price: '' }));
       return;
     }
     const actual = parseFloat(val) || 0;
-    const dCharge = getEffectiveDeliveryFee(newProd.delivery_charge);
-    const withoutDelivery = Math.max(0, actual - dCharge);
-    const base = Math.max(1, Math.round(withoutDelivery / (1 + commissionRate / 100)));
+    const base = Math.max(1, Math.round(actual / (1 + commissionRate / 100)));
     setNewProd((prev) => ({
       ...prev,
       price: val,
       base_price: String(base),
-      mrp: prev.mrp && parseFloat(prev.mrp) > actual ? prev.mrp : String(actual + 50)
     }));
   };
 
   const handleDeliveryChargeChange = (val) => {
-    const dCharge = getEffectiveDeliveryFee(val);
-    setNewProd((prev) => {
-      const base = parseFloat(prev.base_price) || 0;
-      let nextPrice = prev.price;
-      let nextMrp = prev.mrp;
-      if (base > 0) {
-        const comm = Math.round((base * commissionRate) / 100);
-        const actual = Math.max(minProductPrice, Math.round(base + comm + dCharge));
-        nextPrice = String(actual);
-        nextMrp = prev.mrp && parseFloat(prev.mrp) > actual ? prev.mrp : String(actual + 50);
-      }
-      return {
-        ...prev,
-        delivery_charge: val,
-        price: nextPrice,
-        mrp: nextMrp,
-      };
-    });
+    setNewProd((prev) => ({
+      ...prev,
+      delivery_charge: val,
+    }));
   };
 
   const loadDeliveryRatesIfNeeded = async () => {
@@ -647,6 +628,30 @@ export default function ManufacturerPortalPage() {
       toast.error(err.message || 'Failed to update stock quantity');
     } finally {
       setUpdatingStockId(null);
+    }
+  };
+
+  const [sameDayFeeDrafts, setSameDayFeeDrafts] = useState({});
+  const [sameDayFeeSaving, setSameDayFeeSaving] = useState({});
+
+  const handleSubmitSameDayFee = async (orderNumber) => {
+    const rawVal = sameDayFeeDrafts[orderNumber];
+    if (rawVal === undefined || rawVal === '') {
+      toast.error('Enter the same-day delivery fee (₹) before sending.');
+      return;
+    }
+    setSameDayFeeSaving((prev) => ({ ...prev, [orderNumber]: true }));
+    try {
+      await api.submitManufacturerSameDayFee({
+        order_number: orderNumber,
+        delivery_fee: Number(rawVal),
+      });
+      toast.success('Get It Today delivery charge sent to customer for confirmation.');
+      loadData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to confirm Get It Today delivery fee');
+    } finally {
+      setSameDayFeeSaving((prev) => ({ ...prev, [orderNumber]: false }));
     }
   };
 
@@ -1988,6 +1993,39 @@ export default function ManufacturerPortalPage() {
                                 AWB: {o.tracking_number}
                               </span>
                             )}
+                            {o.same_day_fee_status && o.same_day_fee_status !== 'NOT_APPLICABLE' && (
+                              <div className="mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-200 space-y-1.5 max-w-[210px]">
+                                <span className="text-[10px] font-bold text-amber-900 block">
+                                  Get It Today · {o.same_day_fee_status.replace(/_/g, ' ')}
+                                </span>
+                                {(o.same_day_fee_status === 'PENDING_SELLER_QUOTE' || o.same_day_fee_status === 'SELLER_QUOTED') && (
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="1"
+                                      placeholder="Fee ₹"
+                                      value={sameDayFeeDrafts[o.order_number] ?? (o.order_delivery_fee && Number(o.order_delivery_fee) > 0 ? o.order_delivery_fee : '')}
+                                      onChange={(e) => setSameDayFeeDrafts((prev) => ({ ...prev, [o.order_number]: e.target.value }))}
+                                      className="w-16 px-1.5 py-1 border border-amber-300 rounded text-[11px] bg-white"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(sameDayFeeSaving[o.order_number])}
+                                      onClick={() => handleSubmitSameDayFee(o.order_number)}
+                                      className="px-2 py-1 rounded bg-[#1F4A2E] text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                    >
+                                      {sameDayFeeSaving[o.order_number] ? '...' : 'Confirm'}
+                                    </button>
+                                  </div>
+                                )}
+                                {o.same_day_fee_status === 'CUSTOMER_ACCEPTED' && (
+                                  <span className="text-[10px] font-semibold text-emerald-800 block">
+                                    Fee ₹{Number(o.order_delivery_fee || 0).toFixed(0)} accepted &amp; locked
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </div>
                         </td>
 
@@ -3120,7 +3158,7 @@ export default function ManufacturerPortalPage() {
                         </div>
                       </div>
                       <div className="mt-2 text-center text-[10.5px] text-stone-500 font-medium">
-                        Formula: <span className="font-bold text-forest-900">Base ₹{parseFloat(newProd.base_price || 0).toFixed(0)}</span> + <span className="font-bold text-blue-700">Courier ₹{getEffectiveDeliveryFee(newProd.delivery_charge)}</span> + <span className="font-bold text-amber-800">Fee ₹{Math.max(0, Math.round(((parseFloat(newProd.base_price) || 0) * commissionRate) / 100))}</span> = <span className="font-bold text-forest-950">Customer Price ₹{parseFloat(newProd.price || 0).toFixed(0)} (with 100% Free Delivery)</span>
+                        Formula: <span className="font-bold text-forest-900">Base ₹{parseFloat(newProd.base_price || 0).toFixed(0)}</span> + <span className="font-bold text-amber-800">Fee ₹{Math.max(0, Math.round(((parseFloat(newProd.base_price) || 0) * commissionRate) / 100))}</span> = <span className="font-bold text-forest-950">Product Price ₹{parseFloat(newProd.price || 0).toFixed(0)}</span> · Delivery (₹{getEffectiveDeliveryFee(newProd.delivery_charge)}) calculated separately
                       </div>
                     </div>
                   </div>

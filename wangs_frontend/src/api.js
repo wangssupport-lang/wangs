@@ -478,6 +478,7 @@ export const api = {
   approveAdminSellerRequest: (email) => apiRequest('/admin/seller-requests/', { method: 'POST', body: JSON.stringify({ email }) }),
   deleteAdminSellerRequest: (payload) => apiRequest('/admin/seller-requests/', { method: 'DELETE', body: JSON.stringify(typeof payload === 'object' && payload !== null ? payload : { id: payload }) }),
   getAdminManufacturers: () => apiRequest('/admin/manufacturers/'),
+  deleteAdminManufacturer: (id) => apiRequest(`/admin/manufacturers/${id}/`, { method: 'DELETE' }),
   updateManufacturerStatus: (id, status, notes = '') => apiRequest(`/admin/manufacturers/${id}/update_status/`, { method: 'POST', body: JSON.stringify({ status, admin_review_notes: notes }) }),
   syncCashfreeVendor: (id) => apiRequest(`/admin/manufacturers/${id}/sync_cashfree_vendor/`, { method: 'POST' }),
   syncAllCashfreeVendors: () => apiRequest('/admin/manufacturers/sync_all_cashfree_vendors/', { method: 'POST' }),
@@ -497,7 +498,7 @@ export const api = {
   updateCommissionSettings: (payload) => apiRequest('/admin/commission/', { method: 'POST', body: JSON.stringify(payload) }),
   getSettlements: () => apiRequest('/admin/settlements/'),
   generateSettlement: (mfgId, notes = '') => apiRequest('/admin/settlements/', { method: 'POST', body: JSON.stringify({ manufacturer_id: mfgId, notes }) }),
-  getAuditLogs: () => apiRequest('/admin/audit-logs/'),
+  getAuditLogs: (params) => apiRequest('/admin/audit-logs/' + (params ? '?' + new URLSearchParams(params).toString() : '')),
 
   // Marketplace Payment & Settlement Infrastructure APIs
   getSellerPaymentProfile: () => apiRequest('/sellers/payment-profile/'),
@@ -655,6 +656,11 @@ export const api = {
   deleteManufacturerDeliveryRate: (id) => apiRequest(`/manufacturer/delivery/rates/${id}/`, { method: 'DELETE' }),
   previewManufacturerDeliveryQuote: (body) => apiRequest('/manufacturer/delivery/quote-preview/', { method: 'POST', body: JSON.stringify(body) }),
   getManufacturerShippingHistory: () => apiRequest('/manufacturer/delivery/shipping-history/'),
+
+  // Get It Today Delivery-Charge Confirmation Workflow
+  submitManufacturerSameDayFee: (body) => apiRequest('/manufacturer/orders/same-day-fee/', { method: 'POST', body: JSON.stringify(body) }),
+  respondSameDayFee: (orderNumber, decision) => apiRequest(`/orders/${encodeURIComponent(orderNumber)}/same-day-decision/`, { method: 'POST', body: JSON.stringify({ decision }) }),
+  getAdminSameDayRequests: () => apiRequest('/admin/same-day-requests/'),
 
   refreshToken: (refresh) => apiRequest('/auth/token/refresh/', { method: 'POST', body: JSON.stringify({ refresh }) }),
 };

@@ -94,8 +94,8 @@ class FinancialCalculator:
         platform_fee = quantize_amount(commission_setting.customer_platform_fee)
 
         # Delivery fee calculation:
-        # Wangs customer policy: 100% Free Delivery to all customers!
-        # Delivery & courier charges are factored directly into the product listed price by the manufacturer/seller.
+        # Product price and delivery charge remain strictly separate.
+        # Free delivery applies only when seller/rate/threshold genuinely qualifies.
         shipping_quote = None
         delivery_fee = Decimal('0.00')
         if shipping_details and shipping_details.get('postal_code'):
@@ -109,11 +109,18 @@ class FinancialCalculator:
             )
             if not shipping_quote['is_deliverable']:
                 raise ValueError(shipping_quote.get('error_message') or 'Delivery not available for this location')
-            # Customer always receives 100% Free Delivery; courier charges are embedded into product prices
-            delivery_fee = Decimal('0.00')
-            if shipping_quote:
+            is_same_day_method = str(requested_method or '').upper() in ('SAME_DAY', 'SAME-DAY', 'SAME-DAY DELIVERY')
+            if is_same_day_method:
+                # Get It Today delivery fee is confirmed separately by the seller and accepted by the customer
+                delivery_fee = Decimal('0.00')
                 shipping_quote['customer_charged_fee'] = '0.00'
-                shipping_quote['is_free_to_customer'] = True
+                shipping_quote['is_free_to_customer'] = False
+                shipping_quote['same_day_fee_pending'] = True
+            else:
+                delivery_fee = quantize_amount(Decimal(str(shipping_quote.get('total_delivery_fee', '0.00') or '0.00')))
+                is_free = delivery_fee == Decimal('0.00')
+                shipping_quote['customer_charged_fee'] = str(delivery_fee)
+                shipping_quote['is_free_to_customer'] = is_free
 
         total_amount = quantize_amount(items_subtotal - discount_amount + platform_fee + delivery_fee)
 
@@ -151,7 +158,8 @@ class OrderService:
 
         # Validate same-day delivery eligibility if SAME_DAY is requested
         effective_method = requested_method or shipping_details.get('delivery_method') or ''
-        if str(effective_method).upper() in ('SAME_DAY', 'SAME-DAY', 'SAME-DAY DELIVERY'):
+        is_same_day_order = str(effective_method).upper() in ('SAME_DAY', 'SAME-DAY', 'SAME-DAY DELIVERY')
+        if is_same_day_order:
             from .same_day_service import SameDayService
             SameDayService.validate_cart_same_day(cart_items, shipping_details)
 
@@ -227,6 +235,11 @@ class OrderService:
             shipping_estimated_delivery=estimated_delivery,
             shipping_package_count=package_count,
             shipping_breakdown=shipping_quote,
+            same_day_fee_status=(
+                Order.SameDayFeeStatus.PENDING_SELLER_QUOTE
+                if is_same_day_order
+                else Order.SameDayFeeStatus.NOT_APPLICABLE
+            ),
         )
 
         for line in calc['lines']:

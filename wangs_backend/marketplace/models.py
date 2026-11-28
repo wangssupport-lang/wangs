@@ -670,6 +670,13 @@ class Order(models.Model):
     courier_partner = models.CharField(max_length=100, blank=True, default='India Post Air Cargo')
     tracking_number = models.CharField(max_length=100, blank=True, default='', help_text="Airway Bill (AWB) or Tracking number")
 
+    class SameDayFeeStatus(models.TextChoices):
+        NOT_APPLICABLE = 'NOT_APPLICABLE', 'Not Applicable'
+        PENDING_SELLER_QUOTE = 'PENDING_SELLER_QUOTE', 'Pending Seller Delivery Fee Confirmation'
+        SELLER_QUOTED = 'SELLER_QUOTED', 'Seller Quoted Delivery Fee'
+        CUSTOMER_ACCEPTED = 'CUSTOMER_ACCEPTED', 'Customer Accepted Delivery Fee'
+        CUSTOMER_REJECTED = 'CUSTOMER_REJECTED', 'Customer Rejected / Cancelled'
+
     # Delivery Rate & Logistics Snapshot
     shipping_rate = models.ForeignKey('DeliveryRate', null=True, blank=True, on_delete=models.SET_NULL, related_name='orders')
     shipping_delivery_method = models.CharField(max_length=80, blank=True, default='Standard Delivery')
@@ -680,6 +687,15 @@ class Order(models.Model):
         blank=True,
         help_text="Itemized snapshot of manufacturer fulfillment groups, weights, base rate, surcharges, rate versions"
     )
+    same_day_fee_status = models.CharField(
+        max_length=32,
+        choices=SameDayFeeStatus.choices,
+        default=SameDayFeeStatus.NOT_APPLICABLE,
+        db_index=True,
+    )
+    same_day_fee_confirmed_at = models.DateTimeField(null=True, blank=True)
+    same_day_customer_responded_at = models.DateTimeField(null=True, blank=True)
+    same_day_fee_notes = models.CharField(max_length=255, blank=True, default='')
     cashfree_split_data = models.JSONField(
         default=dict,
         blank=True,

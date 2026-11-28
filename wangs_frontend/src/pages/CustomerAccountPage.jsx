@@ -146,6 +146,87 @@ export default function CustomerAccountPage() {
     postal_code: '',
     is_default: false,
   });
+  const [sameDayActionLoading, setSameDayActionLoading] = useState({});
+
+  const handleSameDayPay = async (order) => {
+    setSameDayActionLoading((prev) => ({ ...prev, [order.order_number]: true }));
+    try {
+      const res = await api.createPaymentOrder({ order_number: order.order_number });
+      const rawIntent = res?.payment_intent || res || {};
+      const intent = { ...rawIntent, ...(rawIntent.checkout_data || {}) };
+      const rzpOrderId = intent.razorpay_order_id || intent.payment_order_id;
+      if (rzpOrderId && !intent.is_simulated) {
+        if (!window.Razorpay) {
+          toast.error('Razorpay Checkout SDK could not load. Please refresh and try again.');
+          return;
+        }
+        const rzp = new window.Razorpay({
+          key: intent.key_id,
+          amount: intent.amount_paise,
+          currency: intent.currency || 'INR',
+          name: intent.name || 'Wangs Marketplace',
+          description: intent.description || `Order #${order.order_number}`,
+          order_id: rzpOrderId,
+          prefill: intent.prefill || {
+            name: order.customer_name,
+            email: order.customer_email,
+            contact: order.customer_phone,
+          },
+          theme: { color: '#1F4A2E' },
+          handler: async (rpResponse) => {
+            try {
+              await api.verifyPayment({
+                order_number: order.order_number,
+                payment_id: rpResponse.razorpay_payment_id,
+                razorpay_payment_id: rpResponse.razorpay_payment_id,
+                razorpay_order_id: rpResponse.razorpay_order_id,
+                signature: rpResponse.razorpay_signature,
+                razorpay_signature: rpResponse.razorpay_signature,
+              });
+              toast.success('Payment successful! Your Get It Today order is confirmed.');
+              await loadData();
+            } catch (err) {
+              toast.error('Payment verification failed: ' + (err.message || 'Please contact support.'));
+            }
+          },
+        });
+        rzp.open();
+      } else if (intent.is_simulated && rzpOrderId) {
+        await api.verifyPayment({
+          order_number: order.order_number,
+          razorpay_order_id: rzpOrderId,
+          payment_id: `pay_test_${Date.now()}`,
+          signature: 'sig_simulated',
+        });
+        toast.success('Payment confirmed! Your Get It Today order is placed.');
+        await loadData();
+      } else {
+        toast.error('Could not initialize payment gateway.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Unable to start payment.');
+    } finally {
+      setSameDayActionLoading((prev) => ({ ...prev, [order.order_number]: false }));
+    }
+  };
+
+  const handleSameDayDecision = async (order, decision) => {
+    setSameDayActionLoading((prev) => ({ ...prev, [order.order_number]: true }));
+    try {
+      await api.respondSameDayFee(order.order_number, decision);
+      await loadData();
+      if (decision === 'accept') {
+        toast.success('Delivery charge accepted! Opening payment...');
+        await handleSameDayPay(order);
+      } else {
+        toast.success('Get It Today request cancelled.');
+      }
+    } catch (err) {
+      toast.error(err.message || 'Failed to update delivery charge decision.');
+    } finally {
+      setSameDayActionLoading((prev) => ({ ...prev, [order.order_number]: false }));
+    }
+  };
 
   const handleCopyAwb = (awb) => {
     if (!awb) return;
@@ -595,6 +676,88 @@ export default function CustomerAccountPage() {
                           </div>
                         ))}
                       </div>
+
+                      {/* Get It Today Delivery-Charge Confirmation Banner */}
+                      {ord.same_day_fee_status && ord.same_day_fee_status !== 'NOT_APPLICABLE' && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs space-y-2.5">
+                          {ord.same_day_fee_status === 'PENDING_SELLER_QUOTE' && (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="font-bold text-amber-900">Get It Today · Awaiting Seller Delivery Quote</p>
+                                <p className="text-[11px] text-amber-800">
+                                  Seller is confirming the same-day delivery fee. Payment will unlock once you approve.
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={Boolean(sameDayActionLoading[ord.order_number])}
+                                onClick={() => handleSameDayDecision(ord, 'cancel')}
+                                className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-700 font-semibold hover:bg-stone-50 cursor-pointer disabled:opacity-50"
+                              >
+                                Cancel Request
+                              </button>
+                            </div>
+                          )}
+
+                          {ord.same_day_fee_status === 'SELLER_QUOTED' && (
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="font-bold text-stone-900">Get It Today · Seller Confirmed Delivery Charge</p>
+                                <span className="font-bold text-[#1F4A2E]">
+                                  Delivery Fee: ₹{parseFloat(ord.delivery_fee || 0).toFixed(0)}
+                                </span>
+                              </div>
+                              {ord.same_day_fee_notes && (
+                                <p className="text-[11px] text-stone-600">Seller note: {ord.same_day_fee_notes}</p>
+                              )}
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                <span className="text-[11px] text-stone-700 font-medium">
+                                  Total Payable: <strong>₹{parseFloat(ord.total_amount || 0).toFixed(0)}</strong>
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(sameDayActionLoading[ord.order_number])}
+                                    onClick={() => handleSameDayDecision(ord, 'cancel')}
+                                    className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-700 font-semibold hover:bg-stone-50 cursor-pointer disabled:opacity-50"
+                                  >
+                                    Cancel Order
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(sameDayActionLoading[ord.order_number])}
+                                    onClick={() => handleSameDayDecision(ord, 'accept')}
+                                    className="px-4 py-1.5 rounded-lg bg-[#1F4A2E] hover:bg-[#173923] text-white font-bold cursor-pointer disabled:opacity-50"
+                                  >
+                                    {sameDayActionLoading[ord.order_number] ? 'Processing...' : `Accept & Pay ₹${parseFloat(ord.total_amount || 0).toFixed(0)}`}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {ord.same_day_fee_status === 'CUSTOMER_ACCEPTED' && ord.payment_status !== 'PAID' && (
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="font-bold text-emerald-900">Delivery Charge Accepted (₹{parseFloat(ord.delivery_fee || 0).toFixed(0)})</p>
+                                <p className="text-[11px] text-emerald-800">Complete payment to confirm same-day dispatch.</p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={Boolean(sameDayActionLoading[ord.order_number])}
+                                onClick={() => handleSameDayPay(ord)}
+                                className="px-4 py-1.5 rounded-lg bg-[#1F4A2E] hover:bg-[#173923] text-white font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                {sameDayActionLoading[ord.order_number] ? 'Opening...' : `Pay Now ₹${parseFloat(ord.total_amount || 0).toFixed(0)}`}
+                              </button>
+                            </div>
+                          )}
+
+                          {ord.same_day_fee_status === 'CUSTOMER_REJECTED' && (
+                            <p className="font-semibold text-red-700">Get It Today request cancelled by customer.</p>
+                          )}
+                        </div>
+                      )}
 
                       {/* Clean Action Row: Toggle Parcel Journey */}
                       <div className="pt-2 border-t border-stone-100 flex items-center justify-between gap-3 text-xs">

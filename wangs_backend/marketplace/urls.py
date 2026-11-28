@@ -49,7 +49,8 @@ from .views import (
     SellerEarningsOverviewView, SellerWithdrawalCreateView,
     AdminSellerEarningsListView, AdminSellerEarningsDetailView,
     DeleteMyAccountView,
-    CustomerComplaintView, AdminComplaintListView, AdminComplaintActionView
+    CustomerComplaintView, AdminComplaintListView, AdminComplaintActionView,
+    ManufacturerSameDayFeeView, CustomerSameDayFeeDecisionView, AdminSameDayRequestsView
 )
 
 router = DefaultRouter()
@@ -107,6 +108,7 @@ urlpatterns = [
     path('payments/cashfree-status/<str:order_number>/', CashfreePaymentStatusView.as_view(), name='cashfree-payment-status'),
     path('orders/lookup/<str:order_number>/', OrderLookupView.as_view(), name='order-lookup'),
     path('orders/my-orders/', CustomerOrdersView.as_view(), name='customer-orders'),
+    path('orders/<str:order_number>/same-day-decision/', CustomerSameDayFeeDecisionView.as_view(), name='customer-same-day-decision'),
     path('complaints/', CustomerComplaintView.as_view(), name='customer-complaints'),
     
     # Delivery Portal (Accessed directly via /delivery & QR scan - Protected for Approved Couriers)
@@ -150,6 +152,8 @@ urlpatterns = [
     path('manufacturer/register/', ManufacturerRegisterView.as_view(), name='mfg-register'),
     path('manufacturer/profile/', ManufacturerProfileView.as_view(), name='mfg-profile'),
     path('manufacturer/orders/', ManufacturerOrdersView.as_view(), name='mfg-orders'),
+    path('manufacturer/orders/same-day-fee/', ManufacturerSameDayFeeView.as_view(), name='mfg-same-day-fee'),
+    path('admin/same-day-requests/', AdminSameDayRequestsView.as_view(), name='admin-same-day-requests'),
     path('manufacturer/financials/', ManufacturerFinancialsView.as_view(), name='mfg-financials'),
     path('manufacturer/delivery/rates/', ManufacturerDeliveryRateListCreateView.as_view(), name='mfg-delivery-rates'),
     path('manufacturer/delivery/rates/<int:pk>/', ManufacturerDeliveryRateDetailView.as_view(), name='mfg-delivery-rate-detail'),

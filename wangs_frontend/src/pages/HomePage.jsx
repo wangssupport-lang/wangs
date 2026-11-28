@@ -109,10 +109,10 @@ export default function HomePage() {
       if (raw) return JSON.parse(raw);
     } catch {}
     return {
-      average_rating: 4.9,
+      average_rating: null,
       total_reviews: 0,
-      total_batch_ratings: 3480,
-      total_meals: 14000
+      total_batch_ratings: 0,
+      total_meals: 0
     };
   });
   const [reviewPageIndex, setReviewPageIndex] = useState(0);
@@ -564,80 +564,7 @@ export default function HomePage() {
     if (allProducts && allProducts.length > 0) {
       return allProducts.slice(0, 6);
     }
-    return [
-      {
-        id: 6,
-        title: "Arenla's Signature Smoked Pork & King Chilli Pickle",
-        slug: "arenla-signature-smoked-pork-king-chilli-pickle",
-        price: 380,
-        mrp: 420,
-        weight_grams: 250,
-        primary_image_url: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=800&q=80",
-        manufacturer: { business_name: "Arenla's Kitchen" },
-        badge: "BESTSELLER",
-        average_rating: 4.9,
-      },
-      {
-        id: 7,
-        title: "Smoked Pork & Axone (Fermented Soybean) Pickle",
-        slug: "smoked-pork-axone-fermented-soybean-pickle",
-        price: 390,
-        mrp: 430,
-        weight_grams: 250,
-        primary_image_url: "https://images.unsplash.com/photo-1529692236671-f1f6cf9683ba?auto=format&fit=crop&w=800&q=80",
-        manufacturer: { business_name: "Nagaland Heritage" },
-        badge: "45-DAY CURE",
-        average_rating: 4.8,
-      },
-      {
-        id: 8,
-        title: "Pure Raja Mircha (King Chilli) Pickle",
-        slug: "pure-raja-mircha-king-chilli-pickle",
-        price: 250,
-        mrp: 280,
-        weight_grams: 200,
-        primary_image_url: "https://images.unsplash.com/photo-1588252303782-cb80119abd6d?auto=format&fit=crop&w=800&q=80",
-        manufacturer: { business_name: "Dzüko Valley" },
-        badge: "FIERY HOT",
-        average_rating: 4.9,
-      },
-      {
-        id: 14,
-        title: "Prawn Fusion & King Chilli Homemade Pickle",
-        slug: "prawn-fusion-king-chilli-homemade-pickle",
-        price: 420,
-        mrp: 480,
-        weight_grams: 250,
-        primary_image_url: "https://images.unsplash.com/photo-1559742811-822873691df8?auto=format&fit=crop&w=800&q=80",
-        manufacturer: { business_name: "Kohima Coastal" },
-        badge: "COASTAL",
-        average_rating: 4.9,
-      },
-      {
-        id: 9,
-        title: "Wild Fermented Bamboo Shoot (Bastenga) Pickle",
-        slug: "wild-fermented-bamboo-shoot-pickle",
-        price: 220,
-        mrp: 250,
-        weight_grams: 250,
-        primary_image_url: "/images/hero/bamboo_shoot_pickle_signature.jpg",
-        manufacturer: { business_name: "Hills Pantry" },
-        badge: "ZERO OIL",
-        average_rating: 4.8,
-      },
-      {
-        id: 11,
-        title: "Wild Hill Apple & King Chilli Sweet-Spicy Pickle",
-        slug: "wild-hill-apple-king-chilli-pickle",
-        price: 230,
-        mrp: 260,
-        weight_grams: 250,
-        primary_image_url: "https://images.unsplash.com/photo-1519996529931-28324d5a630e?auto=format&fit=crop&w=800&q=80",
-        manufacturer: { business_name: "Nagaland Heritage" },
-        badge: "IMMUNITY",
-        average_rating: 4.8,
-      },
-    ];
+    return [];
   }, [bestsellers, allProducts]);
 
   const handleQuickAdd = async (e, title, id = null) => {
@@ -774,85 +701,9 @@ export default function HomePage() {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   };
 
-  // Authentic Wangs Regional Pickle reviews fallback
-  const authenticFallbackReviews = useMemo(() => [
-    {
-      id: 'fb-1',
-      author_name: 'Aloto Yeptho',
-      location: 'Mokokchung, Nagaland',
-      rating: 5,
-      comment: 'Takes me right back to our hearth back home in Mokokchung. Meat chunks are substantial and soaked in aromatic spicy oil. 10/10.',
-      image_url: '/images/stitch/stitch_22_2b98edc9ec.jpg',
-      is_verified_buyer: true,
-      product_title: "Arenla's Signature Smoked Pork & King Chilli Pickle",
-      product_slug: 'arenla-signature-smoked-pork-king-chilli-pickle',
-      product_weight: 250,
-    },
-    {
-      id: 'fb-2',
-      author_name: 'Sentila Jamir',
-      location: 'Kohima, Nagaland',
-      rating: 5,
-      comment: 'Crisp shoots with natural earthen pot fermentation. Tastes clean, pungent in the best way, and utterly delicious with boiled pork and rice.',
-      image_url: '/images/hero/bamboo_shoot_dish.jpg',
-      is_verified_buyer: true,
-      product_title: 'Wild Fermented Bamboo Shoot (Bastenga) Pickle',
-      product_slug: 'wild-fermented-bamboo-shoot-pickle',
-      product_weight: 250,
-    },
-    {
-      id: 'fb-3',
-      author_name: 'Vikramaditya Roy',
-      location: 'Gurugram, Haryana',
-      rating: 5,
-      comment: 'One tiny cut of the King Chilli is enough for an entire meal. Authentic Raja Mircha flavor that you cannot find in city supermarkets.',
-      image_url: '/images/stitch/stitch_7_dced7e9a07.jpg',
-      is_verified_buyer: true,
-      product_title: 'Pure Raja Mircha (King Chilli) Pickle',
-      product_slug: 'pure-raja-mircha-king-chilli-pickle',
-      product_weight: 200,
-    },
-    {
-      id: 'fb-4',
-      author_name: 'Rohan M.',
-      location: 'Bengaluru, Karnataka',
-      rating: 5,
-      comment: 'The prawns are tender and generous, not chewy like other brands. The blend of warm fusion spices with the King Chilli is absolutely addictive with hot dal-rice.',
-      image_url: '/images/stitch/stitch_30_fb45f00afe.jpg',
-      is_verified_buyer: true,
-      product_title: 'Prawn Fusion & King Chilli Homemade Pickle',
-      product_slug: 'prawn-fusion-king-chilli-homemade-pickle',
-      product_weight: 250,
-    },
-    {
-      id: 'fb-5',
-      author_name: 'Debashree B.',
-      location: 'Guwahati, Assam',
-      rating: 5,
-      comment: 'The earthy pungency of fermented axone paired with tender smoked pork is unmatched. Pure comfort with steamed sticky rice. Re-ordering batch #4!',
-      image_url: '/images/stitch/stitch_7_dced7e9a07.jpg',
-      is_verified_buyer: true,
-      product_title: 'Smoked Pork & Axone (Fermented Soybean) Pickle',
-      product_slug: 'smoked-pork-axone-fermented-soybean-pickle',
-      product_weight: 250,
-    },
-    {
-      id: 'fb-6',
-      author_name: 'Deepika Nair',
-      location: 'Mumbai, Maharashtra',
-      rating: 5,
-      comment: 'Zero chemical smell, pure mustard oil and authentic spices. Arrived in Mumbai within 3 days via air cargo perfectly bubble-wrapped. Ordering 1kg next time!',
-      image_url: '',
-      is_verified_buyer: true,
-      product_title: 'Prawn Fusion & King Chilli Homemade Pickle',
-      product_slug: 'prawn-fusion-king-chilli-homemade-pickle',
-      product_weight: 250,
-    }
-  ], []);
-
   const activeReviewsList = useMemo(() => {
-    return (communityReviews && communityReviews.length > 0) ? communityReviews : authenticFallbackReviews;
-  }, [communityReviews, authenticFallbackReviews]);
+    return Array.isArray(communityReviews) ? communityReviews : [];
+  }, [communityReviews]);
 
   const visibleReviews = useMemo(() => {
     const total = activeReviewsList.length;
@@ -869,7 +720,7 @@ export default function HomePage() {
 
   // Filter products for Customer Favourites
   const customerFavourites = useMemo(() => {
-    const list = bestsellers.length > 0 ? bestsellers : allProducts.length > 0 ? allProducts : desktopCurated;
+    const list = bestsellers.length > 0 ? bestsellers : allProducts;
     if (activeFilter === 'ALL') return list.slice(0, 8);
     if (activeFilter === 'MEAT') {
       return list.filter((p) => {
@@ -896,7 +747,7 @@ export default function HomePage() {
       }).slice(0, 8);
     }
     return list.slice(0, 8);
-  }, [bestsellers, allProducts, desktopCurated, activeFilter]);
+  }, [bestsellers, allProducts, activeFilter]);
 
   const featuredHeroPickle = useMemo(() => {
     if (bestsellers && bestsellers.length > 0) return bestsellers[0];
@@ -1430,7 +1281,7 @@ export default function HomePage() {
           ? orbitalShowcase.products
           : ((allProducts && allProducts.length > 0)
             ? allProducts
-            : (bestsellers && bestsellers.length > 0 ? bestsellers : desktopCurated));
+            : (bestsellers && bestsellers.length > 0 ? bestsellers : []));
         const orbitalItems = (pool || []).slice(0, 5);
         if (orbitalItems.length === 0) return null;
 

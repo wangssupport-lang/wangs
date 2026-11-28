@@ -490,9 +490,13 @@ export default function AdminDashboardPage() {
   const [manufacturers, setManufacturers] = useState(() => cachedData?.manufacturers || []);
   const [products, setProducts] = useState(() => cachedData?.products || []);
   const [orders, setOrders] = useState(() => cachedData?.orders || []);
+  const [sameDayRequests, setSameDayRequests] = useState([]);
   const [commissionData, setCommissionData] = useState(() => cachedData?.commissionData || null);
   const [settlementData, setSettlementData] = useState(() => cachedData?.settlementData || null);
   const [auditLogs, setAuditLogs] = useState(() => cachedData?.auditLogs || []);
+  const [auditRoleFilter, setAuditRoleFilter] = useState('ALL');
+  const [auditSearch, setAuditSearch] = useState('');
+  const [auditRefreshing, setAuditRefreshing] = useState(false);
   const [usersList, setUsersList] = useState(() => cachedData?.usersList || []);
   const [sellerRequests, setSellerRequests] = useState(() => cachedData?.sellerRequests || []);
   const [couriers, setCouriers] = useState(() => cachedData?.couriers || []);
@@ -665,13 +669,14 @@ export default function AdminDashboardPage() {
         api.getAdminHeroBanners(),
         api.getAdminCategories(),
       ]);
-      const [logsRes, usrsRes, subsRes, noticesRes, couriersRes, orbitalRes] = await Promise.allSettled([
+      const [logsRes, usrsRes, subsRes, noticesRes, couriersRes, orbitalRes, sameDayRes] = await Promise.allSettled([
         api.getAuditLogs(),
         api.getAdminUsers(),
         api.getMaintenanceSubscribers(),
         api.getAdminStorefrontNotices(),
         api.getAdminCouriers(),
         api.getAdminOrbitalShowcase(),
+        api.getAdminSameDayRequests(),
       ]);
 
       const parsedProds = prodsRes.status === 'fulfilled' ? extractList(prodsRes.value) : (cachedData?.products || []);
@@ -688,6 +693,9 @@ export default function AdminDashboardPage() {
 
       setProducts(parsedProds);
       setOrders(parsedOrds);
+      if (sameDayRes?.status === 'fulfilled' && Array.isArray(sameDayRes.value?.requests)) {
+        setSameDayRequests(sameDayRes.value.requests);
+      }
       setCommissionData(parsedComm);
       setSettlementData(parsedStl);
       setAuditLogs(parsedLogs);
@@ -1073,6 +1081,28 @@ export default function AdminDashboardPage() {
       loadAdminData();
     } catch (err) {
       toast.error(err.message || 'Failed to delete user account');
+    }
+  };
+
+  const [sellerToDelete, setSellerToDelete] = useState(null);
+  const [deletingSeller, setDeletingSeller] = useState(false);
+
+  const handleConfirmDeleteSeller = async () => {
+    if (!sellerToDelete) return;
+    setDeletingSeller(true);
+    try {
+      await api.deleteAdminManufacturer(sellerToDelete.id);
+      toast.success(`Seller "${sellerToDelete.business_name}" deleted successfully.`);
+      setManufacturers((prev) => extractList(prev).filter((m) => m.id !== sellerToDelete.id));
+      if (selectedSeller?.id === sellerToDelete.id) {
+        setSelectedSeller(null);
+      }
+      setSellerToDelete(null);
+      loadAdminData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete seller');
+    } finally {
+      setDeletingSeller(false);
     }
   };
 
@@ -1637,6 +1667,30 @@ export default function AdminDashboardPage() {
     return (a.business_name || '').localeCompare(b.business_name || '');
   });
   const auditLogsList = extractList(auditLogs);
+  const sellerAuditCount = auditLogsList.filter((l) => l.actor_role === 'SELLER').length;
+  const customerAuditCount = auditLogsList.filter((l) => l.actor_role === 'CUSTOMER').length;
+  const adminAuditCount = auditLogsList.filter((l) => l.actor_role === 'ADMIN' || l.actor_role === 'SYSTEM').length;
+  const financialAuditCount = auditLogsList.filter((l) => l.source === 'FINANCIAL').length;
+  const filteredAuditLogs = auditLogsList.filter((log) => {
+    if (auditRoleFilter === 'FINANCIAL') {
+      if (log.source !== 'FINANCIAL') return false;
+    } else if (auditRoleFilter === 'ADMIN') {
+      if (log.actor_role !== 'ADMIN' && log.actor_role !== 'SYSTEM') return false;
+    } else if (auditRoleFilter !== 'ALL' && log.actor_role !== auditRoleFilter) {
+      return false;
+    }
+    const q = auditSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (log.action || '').toLowerCase().includes(q) ||
+      (log.target_model || '').toLowerCase().includes(q) ||
+      (log.target_id || '').toString().toLowerCase().includes(q) ||
+      (log.username || '').toLowerCase().includes(q) ||
+      (log.actor_email || '').toLowerCase().includes(q) ||
+      (log.seller_name || '').toLowerCase().includes(q) ||
+      JSON.stringify(log.details || {}).toLowerCase().includes(q)
+    );
+  });
   const sellerRequestsList = extractList(sellerRequests);
   const pendingSellerRequests = sellerRequestsList.filter((r) => !r.is_authorized);
   const authorizedSellerRequests = sellerRequestsList.filter((r) => r.is_authorized);
@@ -6045,6 +6099,15 @@ export default function AdminDashboardPage() {
                                 Suspend
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setSellerToDelete(m)}
+                              className="px-2 py-1 bg-red-600 hover:bg-red-700 text-white font-semibold rounded inline-flex items-center gap-1 cursor-pointer"
+                              title="Delete Seller"
+                            >
+                              <Trash2 size={11} />
+                              <span>Delete</span>
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -6141,6 +6204,53 @@ export default function AdminDashboardPage() {
       {/* Tab 4: Orders */}
       {activeTab === 'orders' && (
         <div className="space-y-4 text-xs">
+          {sameDayRequests.length > 0 && (
+            <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
+              <div className="px-4 py-3 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between">
+                <div>
+                  <h3 className="font-bold text-stone-900 text-sm">Get It Today Delivery-Charge Requests ({sameDayRequests.length})</h3>
+                  <p className="text-[11px] text-stone-600">Monitor seller delivery fee quotes, customer acceptance/cancellation, and completed deliveries.</p>
+                </div>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead className="bg-stone-50 border-b border-stone-200 text-stone-600">
+                    <tr>
+                      <th className="p-3">Order</th>
+                      <th className="p-3">Customer</th>
+                      <th className="p-3">Seller(s)</th>
+                      <th className="p-3">Delivery Fee</th>
+                      <th className="p-3">Total</th>
+                      <th className="p-3">Quote Status</th>
+                      <th className="p-3">Payment / Order</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {sameDayRequests.map((req) => (
+                      <tr key={req.id} className="hover:bg-amber-50/30">
+                        <td className="p-3 font-mono font-bold text-stone-900">{req.order_number}</td>
+                        <td className="p-3">
+                          <div className="font-medium text-stone-900">{req.customer_name}</div>
+                          <div className="text-[10px] text-stone-500">{req.shipping_city} · {req.shipping_postal_code}</div>
+                        </td>
+                        <td className="p-3 text-stone-700">{(req.sellers || []).join(', ') || '—'}</td>
+                        <td className="p-3 font-bold text-stone-900">₹{parseFloat(req.delivery_fee || 0).toFixed(0)}</td>
+                        <td className="p-3 font-bold text-stone-900">₹{parseFloat(req.total_amount || 0).toFixed(0)}</td>
+                        <td className="p-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+                            {(req.same_day_fee_status || '').replace(/_/g, ' ')}
+                          </span>
+                        </td>
+                        <td className="p-3 text-[11px] text-stone-600">
+                          {req.payment_status} · {req.status}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
           <div className="bg-white rounded-2xl border border-stone-200 shadow-sm overflow-hidden">
             <table className="w-full text-left">
               <thead className="bg-cream-100 border-b border-stone-200 text-stone-700">
@@ -6793,25 +6903,105 @@ export default function AdminDashboardPage() {
 
       {/* Tab 7: Audit Logs */}
       {activeTab === 'logs' && (
-        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-6 text-xs space-y-3">
-          <h3 className="font-serif font-bold text-base text-stone-900 border-b border-stone-100 pb-2">
-            System & Security Audit Trail
-          </h3>
-          <div className="divide-y divide-stone-100">
-            {auditLogsList.map((log) => (
-              <div key={log.id} className="py-2.5 flex justify-between items-start gap-4">
-                <div>
-                  <span className="font-bold text-stone-900">{log.action}</span>
-                  <span className="text-stone-500 block text-[11px]">
-                    Target: {log.target_model} (ID: {log.target_id}) by User: <strong>{log.username}</strong>
-                  </span>
-                  <p className="text-stone-400 font-mono text-[10px] mt-0.5">{JSON.stringify(log.details)}</p>
-                </div>
-                <span className="text-stone-400 text-[10px] whitespace-nowrap">
-                  {new Date(log.created_at).toLocaleString()}
-                </span>
-              </div>
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-6 text-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+            <div>
+              <h3 className="font-serif font-bold text-base text-stone-900">
+                Seller, Customer &amp; System Audit Trail
+              </h3>
+              <p className="text-[11px] text-stone-500">
+                Unified activity and financial audit log across sellers, customers, and admins.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={auditSearch}
+                onChange={(e) => setAuditSearch(e.target.value)}
+                placeholder="Search action, order, seller, customer..."
+                className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs w-56 focus:outline-none focus:border-stone-400"
+              />
+              <button
+                type="button"
+                disabled={auditRefreshing}
+                onClick={async () => {
+                  setAuditRefreshing(true);
+                  try {
+                    const fresh = await api.getAuditLogs();
+                    setAuditLogs(extractList(fresh));
+                  } catch {}
+                  setAuditRefreshing(false);
+                }}
+                className="px-3 py-1.5 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 font-semibold text-stone-700 cursor-pointer disabled:opacity-50"
+              >
+                {auditRefreshing ? 'Refreshing...' : 'Refresh'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: 'ALL', label: `All (${auditLogsList.length})` },
+              { id: 'SELLER', label: `Sellers (${sellerAuditCount})` },
+              { id: 'CUSTOMER', label: `Customers (${customerAuditCount})` },
+              { id: 'ADMIN', label: `Admin / System (${adminAuditCount})` },
+              { id: 'FINANCIAL', label: `Financial (${financialAuditCount})` },
+            ].map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setAuditRoleFilter(f.id)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                  auditRoleFilter === f.id
+                    ? 'bg-[#1F4A2E] text-white'
+                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                }`}
+              >
+                {f.label}
+              </button>
             ))}
+          </div>
+
+          <div className="divide-y divide-stone-100">
+            {filteredAuditLogs.length === 0 ? (
+              <p className="py-8 text-center text-stone-400">No audit records match the current filter.</p>
+            ) : (
+              filteredAuditLogs.map((log) => (
+                <div key={log.id} className="py-3 flex justify-between items-start gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        log.actor_role === 'SELLER'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : log.actor_role === 'CUSTOMER'
+                            ? 'bg-blue-100 text-blue-800'
+                            : log.actor_role === 'ADMIN'
+                              ? 'bg-purple-100 text-purple-800'
+                              : 'bg-stone-100 text-stone-700'
+                      }`}>
+                        {log.actor_role || 'SYSTEM'}
+                      </span>
+                      {log.source === 'FINANCIAL' && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900">
+                          FINANCIAL
+                        </span>
+                      )}
+                      <span className="font-bold text-stone-900">{log.action}</span>
+                    </div>
+                    <span className="text-stone-500 block text-[11px]">
+                      Target: {log.target_model} (ID: {log.target_id}) · Actor:{' '}
+                      <strong>{log.seller_name || log.username}</strong>
+                      {log.actor_email ? ` (${log.actor_email})` : ''}
+                      {log.ip_address ? ` · IP: ${log.ip_address}` : ''}
+                    </span>
+                    <p className="text-stone-400 font-mono text-[10px] break-all">{JSON.stringify(log.details)}</p>
+                  </div>
+                  <span className="text-stone-400 text-[10px] whitespace-nowrap">
+                    {new Date(log.created_at).toLocaleString()}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -7025,7 +7215,56 @@ export default function AdminDashboardPage() {
                     <span>Ban Seller</span>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setSellerToDelete(selectedSeller)}
+                  className="px-3 py-1.5 bg-red-800 hover:bg-red-900 text-white rounded-lg font-bold flex items-center gap-1 shadow-sm cursor-pointer"
+                >
+                  <Trash2 size={12} />
+                  <span>Delete Seller</span>
+                </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-out Are You Sure? Delete Seller Confirmation Modal */}
+      {sellerToDelete && (
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-red-200 p-6 space-y-4 text-xs animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                <Trash2 size={18} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-serif font-bold text-lg text-stone-900">
+                  Are you sure you want to delete this seller?
+                </h3>
+                <p className="text-stone-600 leading-relaxed">
+                  You are about to permanently delete <strong>{sellerToDelete.business_name}</strong>
+                  {sellerToDelete.contact_email ? ` (${sellerToDelete.contact_email})` : ''}.
+                  This will remove their seller profile, storefront listing, and products. Historical order records will be preserved. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                disabled={deletingSeller}
+                onClick={() => setSellerToDelete(null)}
+                className="px-4 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingSeller}
+                onClick={handleConfirmDeleteSeller}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {deletingSeller ? 'Deleting...' : 'Yes, Delete Seller'}
+              </button>
             </div>
           </div>
         </div>

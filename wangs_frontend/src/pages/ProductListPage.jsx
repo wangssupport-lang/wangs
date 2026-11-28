@@ -28,6 +28,8 @@ export default function ProductListPage() {
   const dietaryParam = searchParams.get('dietary_type') || '';
   const orderingParam = searchParams.get('ordering') || 'popularity';
   const inStockParam = searchParams.get('in_stock') === 'true';
+  const maxPriceParam = searchParams.get('max_price') || '';
+  const freeDeliveryParam = searchParams.get('free_delivery') === 'true';
   const pageParam = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
 
   useEffect(() => {
@@ -63,6 +65,8 @@ export default function ProductListPage() {
         if (dietaryParam) params.dietary_type = dietaryParam;
         if (orderingParam) params.ordering = orderingParam;
         if (inStockParam) params.in_stock = 'true';
+        if (maxPriceParam) params.max_price = maxPriceParam;
+        if (freeDeliveryParam) params.free_delivery = 'true';
         params.page = String(pageParam);
 
         const data = await api.getProducts(params);
@@ -99,7 +103,7 @@ export default function ProductListPage() {
     return () => {
       cancelled = true;
     };
-  }, [categoryParam, searchParam, brandParam, spiceParam, dietaryParam, orderingParam, inStockParam, pageParam, retryCount]);
+  }, [categoryParam, searchParam, brandParam, spiceParam, dietaryParam, orderingParam, inStockParam, maxPriceParam, freeDeliveryParam, pageParam, retryCount]);
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -250,6 +254,42 @@ export default function ProductListPage() {
             <option value="newest">Newest Batches</option>
           </select>
         </div>
+      </div>
+
+      {/* Low-Price & Free Delivery Quick Filter Strip */}
+      <div className="flex flex-wrap items-center gap-2 -mt-3">
+        {[
+          { label: 'Under ₹200', val: '200' },
+          { label: 'Under ₹350', val: '350' },
+          { label: 'Under ₹500', val: '500' },
+        ].map((chip) => {
+          const active = maxPriceParam === chip.val;
+          return (
+            <button
+              key={chip.val}
+              type="button"
+              onClick={() => updateFilter('max_price', active ? '' : chip.val)}
+              className={`px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                active
+                  ? 'bg-[#113820] text-white border-[#113820]'
+                  : 'bg-white text-stone-700 border-stone-200 hover:border-[#113820]'
+              }`}
+            >
+              {chip.label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => updateFilter('free_delivery', freeDeliveryParam ? '' : 'true')}
+          className={`px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+            freeDeliveryParam
+              ? 'bg-[#113820] text-white border-[#113820]'
+              : 'bg-emerald-50 text-[#113820] border-emerald-200 hover:border-[#113820]'
+          }`}
+        >
+          FREE DELIVERY
+        </button>
       </div>
 
       {/* Quick 1-Tap Mobile Filter Chips (Horizontal Scroll) */}

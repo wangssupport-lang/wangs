@@ -31,6 +31,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [pendingOrder, setPendingOrder] = useState(null);
+  const [sameDayPendingOrder, setSameDayPendingOrder] = useState(null);
 
   const goToOrderSuccess = (orderNum, orderObj = null) => {
     const email = (
@@ -200,6 +201,12 @@ export default function CheckoutPage() {
       const res = await api.createOrder(orderPayload);
       setPendingOrder(res.order);
 
+      if (deliveryMethod === 'SAME_DAY' || res.order?.same_day_fee_status === 'PENDING_SELLER_QUOTE') {
+        await refreshCart();
+        setSameDayPendingOrder(res.order);
+        return;
+      }
+
       if (paymentOption === 'COD') {
         await refreshCart();
         goToOrderSuccess(res.order.order_number, res.order);
@@ -279,6 +286,47 @@ export default function CheckoutPage() {
     }
   };
 
+  if (sameDayPendingOrder) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-16 text-center space-y-5">
+        <div className="inline-flex items-center px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold uppercase tracking-wider">
+          Get It Today · Delivery Quote Requested
+        </div>
+        <h2 className="font-serif text-3xl font-bold text-stone-900">
+          Request #{sameDayPendingOrder.order_number} Received
+        </h2>
+        <p className="text-sm text-stone-600 leading-relaxed">
+          Your order is saved and the seller has been asked to confirm the same-day delivery charge.
+          Payment will only be requested after you review and accept the delivery fee in your account.
+        </p>
+        <div className="bg-white border border-stone-200 rounded-2xl p-4 text-left text-xs space-y-1.5">
+          <div className="flex justify-between">
+            <span className="text-stone-500">Product Subtotal</span>
+            <span className="font-bold text-stone-900">₹{Number(sameDayPendingOrder.items_subtotal || 0).toFixed(0)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-stone-500">Same-Day Delivery Fee</span>
+            <span className="font-semibold text-amber-700">Pending seller confirmation</span>
+          </div>
+        </div>
+        <div className="flex flex-wrap justify-center gap-3 pt-2">
+          <Link
+            to="/account"
+            className="px-6 py-3 bg-[#1F4A2E] hover:bg-[#173923] text-white rounded-full text-xs font-bold transition-colors"
+          >
+            Track &amp; Confirm in My Orders
+          </Link>
+          <Link
+            to="/products"
+            className="px-6 py-3 bg-white border border-stone-300 text-stone-800 rounded-full text-xs font-semibold hover:bg-stone-50 transition-colors"
+          >
+            Continue Shopping
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (!items.length && !pendingOrder) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-20 text-center space-y-4">
@@ -325,7 +373,7 @@ export default function CheckoutPage() {
           <div className="space-y-3">
             {items.map((item) => {
               const pastel = getPastelColor(item.product?.title, item.product?.category?.name);
-              const makerName = item.product?.manufacturer?.business_name || 'Apeno Kikon';
+              const makerName = item.product?.manufacturer?.business_name || 'Verified Seller';
               const weightStr = item.product?.weight_grams ? `${item.product.weight_grams} g` : '250 g';
 
               return (
@@ -514,7 +562,7 @@ export default function CheckoutPage() {
                       {sameDayQuote.checking
                         ? 'Checking eligibility...'
                         : sameDayQuote.eligible
-                          ? 'Eligible for your location'
+                          ? 'Delivery charge confirmed separately by seller'
                           : 'Checks local seller & cutoff'}
                     </p>
                   </button>
@@ -547,7 +595,11 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <span>Delivery</span>
                 <span className="font-bold text-stone-900 font-serif text-sm">
-                  {deliveryFee === 0 ? 'Free' : `₹${deliveryFee.toFixed(0)}`}
+                  {deliveryMethod === 'SAME_DAY'
+                    ? 'Confirmed by seller'
+                    : deliveryFee === 0
+                      ? 'Free'
+                      : `₹${deliveryFee.toFixed(0)}`}
                 </span>
               </div>
 
