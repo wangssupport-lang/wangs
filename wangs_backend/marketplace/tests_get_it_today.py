@@ -213,9 +213,12 @@ class GetItTodayAndFreeDeliveryTests(TestCase):
         self.assertEqual(Decimal(str(data['price'])), Decimal('320.00'))
 
     def test_admin_delete_seller_preserves_order_history_and_logs_audit(self):
+        self.seller.contact_email = 'deleted_notify@gmail.com'
+        self.seller.save(update_fields=['contact_email'])
         order = self._create_same_day_order()
         self.client.force_authenticate(user=self.admin_user)
-        resp = self.client.delete(f'/api/admin/manufacturers/{self.seller.id}/')
+        with patch('marketplace.resend_service.dispatch_email', return_value=(True, {'ok': True})) as mock_del_mail:
+            resp = self.client.delete(f'/api/admin/manufacturers/{self.seller.id}/')
         self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(ManufacturerProfile.objects.filter(id=self.seller.id).exists())
         self.seller_user.refresh_from_db()
@@ -223,6 +226,13 @@ class GetItTodayAndFreeDeliveryTests(TestCase):
         self.assertTrue(Order.objects.filter(id=order.id).exists())
         logs = self.client.get('/api/admin/audit-logs/?role=ADMIN')
         self.assertTrue(any(l['action'] == 'ADMIN_SELLER_DELETED' for l in logs.data))
+        sent_to = {call.args[0] for call in mock_del_mail.call_args_list}
+        self.assertIn('deleted_notify@gmail.com', sent_to)
+
+        # Running seed_wangs_data after deletion must NOT recreate demo sellers
+        from django.core.management import call_command
+        call_command('seed_wangs_data')
+        self.assertFalse(ManufacturerProfile.objects.filter(slug='dzuko-valley-artisans').exists())
 
     def test_seller_multiple_notification_emails_receive_order_fulfillment_and_admin_updates(self):
         self.client.force_authenticate(user=self.seller_user)

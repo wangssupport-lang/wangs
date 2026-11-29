@@ -85,6 +85,17 @@ class Command(BaseCommand):
             admin_user.save()
             self.stdout.write(self.style.SUCCESS(f"Synchronized superuser '{admin_username}' credentials with environment."))
 
+        # Never re-create demo sellers/products on an already-initialized database
+        # so admin deletions and live catalog changes persist across deploys.
+        from marketplace.models import AuditLog
+        if (
+            ManufacturerProfile.objects.exists()
+            or Product.objects.exists()
+            or AuditLog.objects.filter(action__in=['ADMIN_SELLER_DELETED', 'ADMIN_USER_DELETED']).exists()
+        ):
+            self.stdout.write(self.style.NOTICE("Marketplace already initialized; skipping demo seller/product re-seed."))
+            return
+
         # Arenla Heritage Craft (Primary founding manufacturer)
         arenla_user, created = User.objects.get_or_create(
             username='arenla_craft',

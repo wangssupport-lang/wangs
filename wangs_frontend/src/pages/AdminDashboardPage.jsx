@@ -1099,8 +1099,13 @@ export default function AdminDashboardPage() {
     setDeletingSeller(true);
     try {
       await api.deleteAdminManufacturer(sellerToDelete.id);
-      toast.success(`Seller "${sellerToDelete.business_name}" deleted successfully.`);
-      setManufacturers((prev) => extractList(prev).filter((m) => m.id !== sellerToDelete.id));
+      toast.success(`Seller "${sellerToDelete.business_name}" deleted and notified.`);
+      const updatedMfgs = extractList(manufacturers).filter((m) => m.id !== sellerToDelete.id);
+      setManufacturers(updatedMfgs);
+      try {
+        const cached = getCachedAdminData() || {};
+        setCachedAdminData({ ...cached, manufacturers: updatedMfgs });
+      } catch {}
       if (selectedSeller?.id === sellerToDelete.id) {
         setSelectedSeller(null);
       }
@@ -1109,7 +1114,12 @@ export default function AdminDashboardPage() {
     } catch (err) {
       const msg = err?.message || '';
       if (err?.status === 404 || /no manufacturerprofile matches|not found/i.test(msg)) {
-        setManufacturers((prev) => extractList(prev).filter((m) => m.id !== sellerToDelete.id));
+        const updatedMfgs = extractList(manufacturers).filter((m) => m.id !== sellerToDelete.id);
+        setManufacturers(updatedMfgs);
+        try {
+          const cached = getCachedAdminData() || {};
+          setCachedAdminData({ ...cached, manufacturers: updatedMfgs });
+        } catch {}
         if (selectedSeller?.id === sellerToDelete.id) {
           setSelectedSeller(null);
         }

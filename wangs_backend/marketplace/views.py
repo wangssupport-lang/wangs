@@ -3015,6 +3015,28 @@ class AdminManufacturerViewSet(viewsets.ModelViewSet):
 
         mfg_id = mfg.id
         business_name = mfg.business_name
+
+        # Notify seller's configured email accounts before deleting the profile
+        try:
+            from .resend_service import send_seller_status_update_email
+            send_seller_status_update_email(
+                manufacturer_profile=mfg,
+                subject_title=f"Seller Account Removed: {business_name}",
+                status_label="DELETED",
+                summary_message=(
+                    f"Your seller profile '{business_name}' on Wangs Marketplace has been removed by platform administration. "
+                    "Your storefront and product listings are no longer active, while historical order records are preserved. "
+                    "If you have any questions, please contact wangssupport@gmail.com."
+                ),
+                details_rows=[
+                    ("Seller / Brand", business_name),
+                    ("Contact Email", contact_email or (user_email or '—')),
+                ],
+                request=request,
+            )
+        except Exception as mail_exc:
+            logger.warning("Could not notify deleted seller %s: %s", business_name, mail_exc)
+
         mfg.delete()
         if user and not user.is_staff:
             user.can_sell = False
