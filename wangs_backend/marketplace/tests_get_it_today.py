@@ -387,3 +387,21 @@ class GetItTodayAndFreeDeliveryTests(TestCase):
         d_resp = self.client.delete(f'/api/admin/reviews/{r2.id}/')
         self.assertEqual(d_resp.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(ProductReview.objects.filter(id=r2.id).exists())
+
+    def test_admin_clear_orders_data_requires_confirm_and_clears_orders_and_logs(self):
+        self._create_same_day_order()
+        self.client.force_authenticate(user=self.admin_user)
+
+        bad_resp = self.client.post('/api/admin/clear-orders-data/', {'confirm_text': 'NOPE'}, format='json')
+        self.assertEqual(bad_resp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Order.objects.count(), 1)
+
+        ok_resp = self.client.post(
+            '/api/admin/clear-orders-data/',
+            {'confirm_text': 'CLEAR', 'include_reviews': True},
+            format='json',
+        )
+        self.assertEqual(ok_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(Order.objects.count(), 0)
+        self.assertEqual(OrderItem.objects.count(), 0)
+        self.assertTrue(User.objects.filter(id=self.admin_user.id).exists())

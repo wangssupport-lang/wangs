@@ -51,7 +51,7 @@ from .views import (
     DeleteMyAccountView,
     CustomerComplaintView, AdminComplaintListView, AdminComplaintActionView,
     ManufacturerSameDayFeeView, CustomerSameDayFeeDecisionView, AdminSameDayRequestsView,
-    AdminReviewsView, ManufacturerReviewsView
+    AdminReviewsView, ManufacturerReviewsView, AdminClearOrdersDataView
 )
 
 router = DefaultRouter()
@@ -158,6 +158,7 @@ urlpatterns = [
     path('admin/same-day-requests/', AdminSameDayRequestsView.as_view(), name='admin-same-day-requests'),
     path('admin/reviews/', AdminReviewsView.as_view(), name='admin-reviews'),
     path('admin/reviews/<int:pk>/', AdminReviewsView.as_view(), name='admin-review-detail'),
+    path('admin/clear-orders-data/', AdminClearOrdersDataView.as_view(), name='admin-clear-orders-data'),
     path('manufacturer/financials/', ManufacturerFinancialsView.as_view(), name='mfg-financials'),
     path('manufacturer/delivery/rates/', ManufacturerDeliveryRateListCreateView.as_view(), name='mfg-delivery-rates'),
     path('manufacturer/delivery/rates/<int:pk>/', ManufacturerDeliveryRateDetailView.as_view(), name='mfg-delivery-rate-detail'),

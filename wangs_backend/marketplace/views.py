@@ -7239,6 +7239,90 @@ class ManufacturerReviewsView(views.APIView):
         })
 
 
+class AdminClearOrdersDataView(views.APIView):
+    """
+    POST /api/admin/clear-orders-data/
+    Clears test/operational orders, payments, financial ledger/allocations,
+    and audit activity logs while preserving admin user, categories, and platform settings.
+    Requires explicit confirm_text == 'CLEAR'.
+    """
+    permission_classes = [IsAdminUserRole]
+
+    def post(self, request):
+        confirm_text = (request.data.get('confirm_text') or '').strip()
+        if confirm_text != 'CLEAR':
+            return Response({'detail': "Please type 'CLEAR' to confirm clearing marketplace data."}, status=400)
+
+        include_reviews = bool(request.data.get('include_reviews', False))
+
+        from .models import (
+            CourierDeliveryScanLog,
+            OrderComplaint,
+            FinancialAuditLog,
+            SellerWithdrawal,
+            SellerFinancialLedger,
+            SellerBalance,
+            SellerAllocation,
+            Commission,
+            Refund,
+            Payment,
+            OrderUnit,
+            CartItem,
+        )
+
+        with transaction.atomic():
+            CourierDeliveryScanLog.objects.all().delete()
+            OrderComplaint.objects.all().delete()
+            FinancialAuditLog.objects.all().delete()
+            SellerWithdrawal.objects.all().delete()
+            SellerFinancialLedger.objects.all().delete()
+            SellerBalance.objects.all().delete()
+            SellerAllocation.objects.all().delete()
+            Commission.objects.all().delete()
+            Settlement.objects.all().delete()
+            Refund.objects.all().delete()
+            Payment.objects.all().delete()
+            OrderUnit.objects.all().delete()
+            OrderItem.objects.all().delete()
+            orders_deleted, _ = Order.objects.all().delete()
+            CartItem.objects.all().delete()
+            logs_deleted, _ = AuditLog.objects.all().delete()
+            reviews_deleted = 0
+            if include_reviews:
+                reviews_deleted, _ = ProductReview.objects.all().delete()
+
+            AuditLog.objects.create(
+                user=request.user,
+                action='ADMIN_DATA_CLEARED',
+                target_model='Marketplace',
+                target_id='BULK_CLEAR',
+                details={
+                    'orders_deleted': orders_deleted,
+                    'logs_deleted': logs_deleted,
+                    'reviews_deleted': reviews_deleted,
+                },
+                ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+            )
+
+        for key in (
+            'admin_metrics_summary',
+            'brands_list_0',
+            'brands_list_1',
+            'products_featured',
+            'products_deals',
+            'products_bestsellers:all',
+        ):
+            cache.delete(key)
+
+        return Response({
+            'detail': 'Orders, stats, and activity logs cleared successfully.',
+            'orders_deleted': orders_deleted,
+            'logs_deleted': logs_deleted,
+            'reviews_deleted': reviews_deleted,
+        })
+
+
+
 
 
 

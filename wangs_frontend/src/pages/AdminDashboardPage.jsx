@@ -1090,6 +1090,38 @@ export default function AdminDashboardPage() {
 
   const [sellerToDelete, setSellerToDelete] = useState(null);
   const [deletingSeller, setDeletingSeller] = useState(false);
+  const [showClearDataModal, setShowClearDataModal] = useState(false);
+  const [clearConfirmText, setClearConfirmText] = useState('');
+  const [clearIncludeReviews, setClearIncludeReviews] = useState(false);
+  const [clearingData, setClearingData] = useState(false);
+
+  const handleClearMarketplaceData = async () => {
+    if (clearConfirmText.trim() !== 'CLEAR' || clearingData) return;
+    setClearingData(true);
+    try {
+      const res = await api.clearAdminOrdersData({
+        confirm_text: 'CLEAR',
+        include_reviews: clearIncludeReviews,
+      });
+      setOrders([]);
+      setSameDayRequests([]);
+      setAuditLogs([]);
+      if (clearIncludeReviews) {
+        setAdminReviews({ total_reviews: 0, average_rating: null, verified_count: 0, reviews: [] });
+      }
+      const cached = readAdminCache() || {};
+      saveAdminCache({ ...cached, orders: [], auditLogs: [] });
+      toast.success(res?.detail || 'Orders, stats, and activity logs cleared.');
+      setShowClearDataModal(false);
+      setClearConfirmText('');
+      setClearIncludeReviews(false);
+      await loadAdminData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to clear marketplace data');
+    } finally {
+      setClearingData(false);
+    }
+  };
 
   const handleConfirmDeleteSeller = async () => {
     if (!sellerToDelete || deletingSeller) return;
@@ -2597,13 +2629,22 @@ export default function AdminDashboardPage() {
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
                     Recent Activity
                   </h4>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('logs')}
-                    className="text-[11px] font-bold text-purple-700 hover:text-purple-900 cursor-pointer"
-                  >
-                    View All ({auditLogsList.length})
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowClearDataModal(true)}
+                      className="text-[11px] font-bold text-red-600 hover:text-red-800 cursor-pointer"
+                    >
+                      Clear Data
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('logs')}
+                      className="text-[11px] font-bold text-purple-700 hover:text-purple-900 cursor-pointer"
+                    >
+                      View All ({auditLogsList.length})
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-2.5 text-xs">
                   {auditLogsList.slice(0, 3).map((log, idx) => (
@@ -6226,6 +6267,20 @@ export default function AdminDashboardPage() {
       {/* Tab 4: Orders */}
       {activeTab === 'orders' && (
         <div className="space-y-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-stone-200 px-4 py-3 shadow-xs">
+            <div>
+              <span className="font-bold text-stone-900 text-sm">All Orders ({ordersList.length})</span>
+              <span className="text-[11px] text-stone-500 ml-2">Manage fulfillment, payments, or reset test order data.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowClearDataModal(true)}
+              className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 size={12} />
+              <span>Clear All Orders &amp; Stats</span>
+            </button>
+          </div>
           {sameDayRequests.length > 0 && (
             <div className="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden">
               <div className="px-4 py-3 bg-amber-50/70 border-b border-amber-200 flex items-center justify-between">
@@ -7389,6 +7444,69 @@ export default function AdminDashboardPage() {
                 className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
               >
                 {deletingSeller ? 'Deleting...' : 'Yes, Delete Seller'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-out Clear All Orders, Stats & Activity Data Confirmation Modal */}
+      {showClearDataModal && (
+        <div className="fixed inset-0 z-[60] bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-red-200 p-6 space-y-4 text-xs animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center shrink-0">
+                <Trash2 size={18} />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="font-serif font-bold text-lg text-stone-900">
+                  Clear all orders, stats &amp; activity logs?
+                </h3>
+                <p className="text-stone-600 leading-relaxed">
+                  This will permanently delete all <strong>orders, payments, commissions, settlements, earnings ledgers, and activity logs</strong>. Admin account, categories, and platform settings will be preserved.
+                </p>
+              </div>
+            </div>
+            <label className="flex items-center gap-2 text-stone-700 font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={clearIncludeReviews}
+                onChange={(e) => setClearIncludeReviews(e.target.checked)}
+                className="rounded border-stone-300"
+              />
+              <span>Also clear all customer product reviews</span>
+            </label>
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold text-stone-700">
+                Type <span className="font-mono text-red-700">CLEAR</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={clearConfirmText}
+                onChange={(e) => setClearConfirmText(e.target.value)}
+                placeholder="Type CLEAR"
+                className="w-full px-3 py-2 rounded-lg border border-stone-300 font-mono text-xs focus:outline-none focus:border-red-500"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+              <button
+                type="button"
+                disabled={clearingData}
+                onClick={() => {
+                  setShowClearDataModal(false);
+                  setClearConfirmText('');
+                }}
+                className="px-4 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={clearingData || clearConfirmText.trim() !== 'CLEAR'}
+                onClick={handleClearMarketplaceData}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {clearingData ? 'Clearing...' : 'Confirm & Clear All'}
               </button>
             </div>
           </div>

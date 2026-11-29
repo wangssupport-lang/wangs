@@ -667,6 +667,7 @@ export const api = {
   getAdminReviews: (params) => apiRequest('/admin/reviews/' + (params ? '?' + new URLSearchParams(params).toString() : '')),
   deleteAdminReview: (id) => apiRequest(`/admin/reviews/${id}/`, { method: 'DELETE' }),
   getManufacturerReviews: () => apiRequest('/manufacturer/reviews/'),
+  clearAdminOrdersData: (payload) => apiRequest('/admin/clear-orders-data/', { method: 'POST', body: JSON.stringify(payload) }),
 
   refreshToken: (refresh) => apiRequest('/auth/token/refresh/', { method: 'POST', body: JSON.stringify({ refresh }) }),
 };
