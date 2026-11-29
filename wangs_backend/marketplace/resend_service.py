@@ -365,28 +365,60 @@ def get_site_url(request=None) -> str:
     return 'https://wangs.in'
 
 
+def get_seller_recipient_emails(manufacturer_profile=None, user=None):
+    """Returns deduplicated list of all configured seller email accounts."""
+    if manufacturer_profile is not None:
+        if hasattr(manufacturer_profile, 'get_notification_emails'):
+            emails = manufacturer_profile.get_notification_emails()
+            if emails:
+                return emails
+        candidates = [getattr(manufacturer_profile, 'contact_email', '')]
+        if getattr(manufacturer_profile, 'user', None):
+            candidates.append(manufacturer_profile.user.email)
+        return [e.strip().lower() for e in candidates if e and '@' in e]
+    if user is not None:
+        mfg = getattr(user, 'manufacturer_profile', None)
+        if mfg is not None:
+            return get_seller_recipient_emails(manufacturer_profile=mfg, user=user)
+        if getattr(user, 'email', None):
+            return [user.email.strip().lower()]
+    return []
+
+
+def dispatch_to_seller_emails(emails, subject: str, html_content: str):
+    """Dispatches the same notification to every configured seller email account."""
+    if not emails:
+        return False, {"error": "No recipient email addresses found."}
+    any_sent = False
+    results = []
+    for em in emails:
+        sent, info = dispatch_email(em, subject, html_content)
+        any_sent = any_sent or bool(sent)
+        results.append({"email": em, "sent": sent, "info": info})
+    return any_sent, {"recipients": results}
+
+
 def send_seller_approval_email(user=None, manufacturer_profile=None, request=None, site_url: str = None):
     """
     Renders an artisanal branded approval email and dispatches it to the seller.
     Includes direct web links to the Seller Portal (/manufacturer), public storefront (/products),
     and a clear 4-step onboarding guide for verified producers.
     """
-    recipient_email = ''
+    recipient_emails = get_seller_recipient_emails(manufacturer_profile=manufacturer_profile, user=user)
+    recipient_email = recipient_emails[0] if recipient_emails else ''
     business_name = ''
     brand_slug = ''
 
     if manufacturer_profile:
         user = user or manufacturer_profile.user
-        recipient_email = (manufacturer_profile.contact_email or (user.email if user else '')).strip()
         business_name = manufacturer_profile.business_name or (user.username if user else 'Producer Partner')
         brand_slug = manufacturer_profile.slug
     elif user:
         mfg = getattr(user, 'manufacturer_profile', None)
-        recipient_email = ((mfg.contact_email if mfg else '') or user.email).strip()
         business_name = (mfg.business_name if mfg else '') or user.get_full_name() or user.username or 'Producer Partner'
         brand_slug = mfg.slug if mfg else ''
 
-    if not recipient_email:
+    if not recipient_emails:
         logger.warning("send_seller_approval_email aborted: No recipient email found for user %s", user)
         return False, {"error": "No recipient email address found."}
 
@@ -553,13 +585,13 @@ def send_seller_approval_email(user=None, manufacturer_profile=None, request=Non
 
     print(f"\n==========================================")
     print(f"[WANGS SELLER APPROVAL EMAIL DISPATCH]")
-    print(f"Recipient:      {recipient_email}")
+    print(f"Recipients:     {', '.join(recipient_emails)}")
     print(f"Business:       {business_name}")
     print(f"Seller Portal:  {seller_portal_url}")
     print(f"Storefront:     {storefront_url}")
     print(f"==========================================\n")
 
-    return dispatch_email(recipient_email, subject, html_content)
+    return dispatch_to_seller_emails(recipient_emails, subject, html_content)
 
 
 def send_seller_new_review_notification(review):
@@ -571,8 +603,8 @@ def send_seller_new_review_notification(review):
         return False, {"error": "Product has no associated seller profile"}
 
     mfg = product.manufacturer
-    recipient_email = (mfg.contact_email or (mfg.user.email if mfg.user else '')).strip()
-    if not recipient_email:
+    recipient_emails = get_seller_recipient_emails(manufacturer_profile=mfg)
+    if not recipient_emails:
         return False, {"error": f"No contact email found for brand {mfg.business_name}"}
 
     business_name = mfg.business_name or 'Artisan Brand'
@@ -696,7 +728,7 @@ def send_seller_new_review_notification(review):
 
     print(f"\n==========================================")
     print(f"[WANGS SELLER REVIEW EMAIL DISPATCH]")
-    print(f"Recipient:      {recipient_email}")
+    print(f"Recipients:     {', '.join(recipient_emails)}")
     print(f"Business:       {business_name}")
     print(f"Product:        {product_title}")
     print(f"Rating:         {rating}/5")
@@ -704,7 +736,7 @@ def send_seller_new_review_notification(review):
     print(f"Review Title:   {review_title}")
     print(f"==========================================\n")
 
-    return dispatch_email(recipient_email, subject, html_content)
+    return dispatch_to_seller_emails(recipient_emails, subject, html_content)
 
 
 def send_admin_new_seller_registration_email(applicant_data: dict):
@@ -1332,12 +1364,9 @@ def send_manufacturer_order_notification(order, manufacturer_profile, items_for_
     ordered by a customer, along with customer shipping destination, financial earnings breakdown,
     and packaging/dispatch instructions.
     """
-    recipient_email = (
-        manufacturer_profile.contact_email or 
-        (manufacturer_profile.user.email if manufacturer_profile.user else '')
-    ).strip()
-    
-    if not recipient_email:
+    recipient_emails = get_seller_recipient_emails(manufacturer_profile=manufacturer_profile)
+
+    if not recipient_emails:
         return False, {"error": f"No contact email found for manufacturer '{manufacturer_profile.business_name}'."}
 
     business_name = manufacturer_profile.business_name or 'Artisan Producer'
@@ -1516,13 +1545,13 @@ def send_manufacturer_order_notification(order, manufacturer_profile, items_for_
 
     print(f"\n==========================================")
     print(f"[WANGS MANUFACTURER ORDER EMAIL DISPATCH]")
-    print(f"Recipient:      {recipient_email}")
+    print(f"Recipients:     {', '.join(recipient_emails)}")
     print(f"Manufacturer:   {business_name}")
     print(f"Order:          #{order.order_number} ({total_qty} items)")
     print(f"Gross / Payout: ₹{total_mfg_sales} / ₹{total_mfg_payout}")
     print(f"==========================================\n")
 
-    return dispatch_email(recipient_email, subject, html_content)
+    return dispatch_to_seller_emails(recipient_emails, subject, html_content)
 
 
 def send_order_notifications_to_manufacturers(order, request=None, site_url: str = None):
@@ -1907,3 +1936,65 @@ def send_customer_delivery_status_email(order, status: str, item=None, tracking_
             pass
 
     return sent, info
+
+
+def send_seller_status_update_email(
+    manufacturer_profile,
+    subject_title: str,
+    status_label: str,
+    summary_message: str,
+    details_rows=None,
+    request=None,
+    site_url: str = None,
+):
+    """
+    Sends a branded update email to ALL configured email accounts of a seller
+    for order lifecycle events (PACKED, DISPATCHED/SHIPPED, DELIVERED, CANCELLED)
+    and admin-side updates (seller status, product moderation, etc.).
+    """
+    recipient_emails = get_seller_recipient_emails(manufacturer_profile=manufacturer_profile)
+    if not recipient_emails:
+        return False, {"error": "No seller email accounts configured."}
+
+    base_url = (site_url or get_site_url(request)).rstrip('/')
+    seller_portal_url = f"{base_url}/manufacturer"
+    business_name = getattr(manufacturer_profile, 'business_name', 'Artisan Seller')
+
+    rows_html = ""
+    for label, val in (details_rows or []):
+        rows_html += (
+            f'<tr><td style="padding:8px 0;color:#78716c;font-size:13px;border-bottom:1px solid #f0ede6;">{label}</td>'
+            f'<td style="padding:8px 0;color:#1c1917;font-size:13px;font-weight:700;text-align:right;border-bottom:1px solid #f0ede6;">{val}</td></tr>'
+        )
+
+    subject = f"{subject_title} — {business_name} | Wangs"
+    html_content = f"""
+    <!DOCTYPE html>
+    <html>
+    <body style="margin:0;padding:24px;background:#faf8f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1c1917;">
+      <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;border:1px solid #e7e3dc;overflow:hidden;">
+        <div style="background:#0e3820;padding:22px 28px;color:#ffffff;">
+          <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#a7f3d0;font-weight:700;">Wangs Seller Notification</div>
+          <h2 style="margin:6px 0 0;font-size:20px;font-weight:800;">{subject_title}</h2>
+        </div>
+        <div style="padding:26px 28px;">
+          <p style="margin:0 0 12px;font-size:14px;color:#44403c;">Hello <strong>{business_name}</strong>,</p>
+          <div style="display:inline-block;padding:5px 12px;border-radius:999px;background:#ecfdf5;color:#065f46;font-size:12px;font-weight:700;margin-bottom:14px;">
+            Status: {status_label}
+          </div>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#292524;">{summary_message}</p>
+          {f'<table style="width:100%;border-collapse:collapse;margin-bottom:20px;">{rows_html}</table>' if rows_html else ''}
+          <div style="text-align:center;margin-top:22px;">
+            <a href="{seller_portal_url}" style="display:inline-block;background:#0e3820;color:#ffffff;text-decoration:none;font-weight:700;font-size:13px;padding:12px 28px;border-radius:10px;">
+              Open Seller Studio &rarr;
+            </a>
+          </div>
+        </div>
+        <div style="background:#f5f2eb;padding:16px 28px;text-align:center;font-size:11px;color:#78716c;">
+          Sent to {', '.join(recipient_emails)} · Wangs Marketplace
+        </div>
+      </div>
+    </body>
+    </html>
+    """
+    return dispatch_to_seller_emails(recipient_emails, subject, html_content)

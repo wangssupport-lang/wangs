@@ -344,7 +344,7 @@ class ManufacturerProfileSerializer(serializers.ModelSerializer):
         model = ManufacturerProfile
         fields = [
             'id', 'user', 'business_name', 'slug', 'brand_story', 'location_district',
-            'contact_email', 'contact_phone', 'business_address', 'postal_code',
+            'contact_email', 'notification_emails', 'contact_phone', 'business_address', 'postal_code',
             'fssai_license_number', 'gst_number', 'compliance_notes',
             'bank_account_holder', 'bank_account_number', 'bank_ifsc_code', 'bank_name',
             'bank_passbook_image', 'cashfree_vendor_id', 'cashfree_vendor_status',
@@ -354,6 +354,31 @@ class ManufacturerProfileSerializer(serializers.ModelSerializer):
             'total_items_sold', 'total_sales_revenue', 'created_at'
         ]
         read_only_fields = ['id', 'user', 'slug', 'status', 'commission_rate_override', 'is_verified_producer', 'created_at']
+
+    def validate_notification_emails(self, value):
+        if value is None or value == '':
+            return []
+        if isinstance(value, str):
+            raw_items = [item.strip() for item in value.split(',')]
+        elif isinstance(value, list):
+            raw_items = [str(item).strip() for item in value]
+        else:
+            raise serializers.ValidationError('notification_emails must be a list of email addresses.')
+
+        cleaned = []
+        seen = set()
+        for em in raw_items:
+            if not em:
+                continue
+            em_lower = em.lower()
+            if '@' not in em_lower or '.' not in em_lower.split('@')[-1]:
+                raise serializers.ValidationError(f'Invalid email address: {em}')
+            if em_lower not in seen:
+                seen.add(em_lower)
+                cleaned.append(em_lower)
+        if len(cleaned) > 5:
+            raise serializers.ValidationError('You can add up to 5 additional notification email accounts.')
+        return cleaned
 
     def to_internal_value(self, data):
         ret = super().to_internal_value(data)

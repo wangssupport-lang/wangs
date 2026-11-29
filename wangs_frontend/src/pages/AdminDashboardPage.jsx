@@ -1100,7 +1100,18 @@ export default function AdminDashboardPage() {
       setSellerToDelete(null);
       loadAdminData();
     } catch (err) {
-      toast.error(err.message || 'Failed to delete seller');
+      const msg = err?.message || '';
+      if (err?.status === 404 || /no manufacturerprofile matches|not found/i.test(msg)) {
+        setManufacturers((prev) => extractList(prev).filter((m) => m.id !== sellerToDelete.id));
+        if (selectedSeller?.id === sellerToDelete.id) {
+          setSelectedSeller(null);
+        }
+        setSellerToDelete(null);
+        toast.info(`Seller "${sellerToDelete.business_name}" was already removed.`);
+        loadAdminData();
+      } else {
+        toast.error(msg || 'Failed to delete seller');
+      }
     } finally {
       setDeletingSeller(false);
     }

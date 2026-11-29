@@ -190,6 +190,7 @@ export default function ManufacturerPortalPage() {
     brand_story: '',
     location_district: '',
     contact_email: '',
+    notification_emails: [''],
     contact_phone: '',
     business_address: '',
     postal_code: '',
@@ -399,6 +400,10 @@ export default function ManufacturerPortalPage() {
         brand_story: profile.brand_story || '',
         location_district: profile.location_district || '',
         contact_email: profile.contact_email || '',
+        notification_emails:
+          Array.isArray(profile.notification_emails) && profile.notification_emails.length > 0
+            ? profile.notification_emails
+            : [''],
         contact_phone: profile.contact_phone || '',
         business_address: profile.business_address || '',
         postal_code: profile.postal_code || '',
@@ -454,6 +459,9 @@ export default function ManufacturerPortalPage() {
         brand_story: (profileForm.brand_story || '').trim(),
         location_district: (profileForm.location_district || '').trim(),
         contact_email: (profileForm.contact_email || '').trim(),
+        notification_emails: (profileForm.notification_emails || [])
+          .map((em) => (em || '').trim().toLowerCase())
+          .filter(Boolean),
         contact_phone: (profileForm.contact_phone || '').trim(),
         business_address: (profileForm.business_address || '').trim(),
         postal_code: (profileForm.postal_code || '').trim(),
@@ -2510,7 +2518,7 @@ export default function ManufacturerPortalPage() {
 
                     <div>
                       <label className="block text-stone-700 font-semibold mb-1">
-                        Order Notification Email *
+                        Primary Notification Email *
                       </label>
                       <input
                         type="email"
@@ -2520,7 +2528,61 @@ export default function ManufacturerPortalPage() {
                         placeholder="e.g. workshop@brand.com"
                         className="w-full px-3.5 py-2.5 bg-white border border-stone-300 rounded-xl text-stone-900 focus:outline-none focus:ring-1 focus:ring-forest-800"
                       />
-                      <span className="text-[10px] text-stone-400 mt-1 block">Instant email notifications for new orders are sent here.</span>
+                      <span className="text-[10px] text-stone-400 mt-1 block">
+                        Receives customer orders, packed/dispatched/delivered updates, and admin updates.
+                      </span>
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-2 pt-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-stone-700 font-semibold">
+                          Additional Email Accounts (e.g. 2nd Account)
+                        </label>
+                        {(profileForm.notification_emails || []).length < 5 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProfileForm((prev) => ({
+                                ...prev,
+                                notification_emails: [...(prev.notification_emails || []), ''],
+                              }))
+                            }
+                            className="text-[11px] font-bold text-forest-900 hover:underline cursor-pointer"
+                          >
+                            + Add Email Account
+                          </button>
+                        )}
+                      </div>
+                      {(profileForm.notification_emails || ['']).map((extraEmail, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <input
+                            type="email"
+                            value={extraEmail}
+                            onChange={(e) => {
+                              const next = [...(profileForm.notification_emails || [])];
+                              next[idx] = e.target.value;
+                              setProfileForm({ ...profileForm, notification_emails: next });
+                            }}
+                            placeholder={`Secondary email account #${idx + 2} (optional)`}
+                            className="flex-1 px-3.5 py-2 bg-white border border-stone-300 rounded-xl text-stone-900 focus:outline-none focus:ring-1 focus:ring-forest-800 text-xs"
+                          />
+                          {(profileForm.notification_emails || []).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = (profileForm.notification_emails || []).filter((_, i) => i !== idx);
+                                setProfileForm({ ...profileForm, notification_emails: next.length ? next : [''] });
+                              }}
+                              className="px-2.5 py-2 rounded-xl border border-stone-200 text-stone-500 hover:text-red-600 hover:border-red-200 text-xs font-semibold cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      <span className="text-[10px] text-stone-400 block">
+                        All configured email accounts will receive instant alerts for customer orders, packed/dispatched/delivered updates, and admin updates.
+                      </span>
                     </div>
                   </div>
 

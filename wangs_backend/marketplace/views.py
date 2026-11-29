@@ -1711,6 +1711,27 @@ class DeliveryOrderMarkDeliveredView(views.APIView):
                 }
             )
 
+            try:
+                from .resend_service import send_seller_status_update_email
+                notified_mfgs = set()
+                for oi in order.items.select_related('manufacturer').all():
+                    if oi.manufacturer and oi.manufacturer_id not in notified_mfgs:
+                        notified_mfgs.add(oi.manufacturer_id)
+                        send_seller_status_update_email(
+                            manufacturer_profile=oi.manufacturer,
+                            subject_title=f"Order #{order.order_number} Delivered",
+                            status_label="DELIVERED",
+                            summary_message=f"Courier {courier_name} marked order #{order.order_number} as delivered to {order.customer_name}.",
+                            details_rows=[
+                                ("Order Number", f"#{order.order_number}"),
+                                ("Customer", order.customer_name),
+                                ("Destination", f"{order.shipping_city}, {order.shipping_state}"),
+                            ],
+                            request=request,
+                        )
+            except Exception as mail_exc:
+                logger.warning("Could not notify seller(s) on courier delivery: %s", mail_exc)
+
             return Response({
                 'success': True,
                 'order_number': order.order_number,
@@ -2574,7 +2595,7 @@ class ManufacturerOrdersView(views.APIView):
 
             # Dispatch notification email to customer for every update on delivery / fulfillment process
             try:
-                from .resend_service import send_customer_delivery_status_email
+                from .resend_service import send_customer_delivery_status_email, send_seller_status_update_email
                 send_customer_delivery_status_email(
                     order=order,
                     status=new_status,
@@ -2583,8 +2604,20 @@ class ManufacturerOrdersView(views.APIView):
                     courier_partner=order.courier_partner,
                     request=request
                 )
+                send_seller_status_update_email(
+                    manufacturer_profile=profile,
+                    subject_title=f"Order #{order.order_number} Update: {new_status}",
+                    status_label=new_status,
+                    summary_message=f"Item '{item.product_title}' (Qty: {item.quantity}) in order #{order.order_number} was updated to {new_status}.",
+                    details_rows=[
+                        ("Order Number", f"#{order.order_number}"),
+                        ("Product", f"{item.product_title} × {item.quantity}"),
+                        ("Courier / AWB", f"{order.courier_partner or '—'} / {order.tracking_number or '—'}"),
+                    ],
+                    request=request,
+                )
             except Exception as mail_exc:
-                logger.warning("Could not dispatch customer delivery update email: %s", mail_exc)
+                logger.warning("Could not dispatch delivery update email: %s", mail_exc)
 
             return Response({
                 'detail': f'Status updated to {new_status}',
@@ -2841,6 +2874,23 @@ class AdminManufacturerViewSet(viewsets.ModelViewSet):
                     email_sent = sent
                 except Exception as exc:
                     logger.error("Failed to send seller approval email for mfg %s: %s", mfg.business_name, exc)
+            elif new_status != old_status:
+                try:
+                    from .resend_service import send_seller_status_update_email
+                    sent, _ = send_seller_status_update_email(
+                        manufacturer_profile=mfg,
+                        subject_title=f"Seller Account Status Updated to {new_status}",
+                        status_label=new_status,
+                        summary_message=notes or f"An administrator updated your seller account status from {old_status} to {new_status}.",
+                        details_rows=[
+                            ("Previous Status", old_status),
+                            ("New Status", new_status),
+                        ],
+                        request=request,
+                    )
+                    email_sent = sent
+                except Exception as exc:
+                    logger.error("Failed to send seller status update email for mfg %s: %s", mfg.business_name, exc)
 
             AuditLog.objects.create(
                 user=request.user,
@@ -2979,6 +3029,7 @@ class AdminManufacturerViewSet(viewsets.ModelViewSet):
             details={'business_name': business_name, 'contact_email': contact_email},
             ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
         )
+        cache.delete('admin_metrics_summary')
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -3074,9 +3125,9 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
                 except Exception as exc:
                     logger.warning("Could not dispatch manufacturer order notification on status change: %s", exc)
 
-            # Notify customer for every delivery / order process status update
+            # Notify customer and sellers for every delivery / order process status update
             try:
-                from .resend_service import send_customer_delivery_status_email
+                from .resend_service import send_customer_delivery_status_email, send_seller_status_update_email
                 send_customer_delivery_status_email(
                     order=order,
                     status=new_status,
@@ -3084,8 +3135,25 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
                     courier_partner=order.courier_partner,
                     request=request
                 )
+                notified_mfgs = set()
+                for oi in order.items.select_related('manufacturer').all():
+                    if oi.manufacturer and oi.manufacturer_id not in notified_mfgs:
+                        notified_mfgs.add(oi.manufacturer_id)
+                        send_seller_status_update_email(
+                            manufacturer_profile=oi.manufacturer,
+                            subject_title=f"Admin Order Update: #{order.order_number} ({new_status})",
+                            status_label=new_status,
+                            summary_message=f"An administrator updated order #{order.order_number} status to {new_status}."
+                            + (f" Notes: {dispatch_notes}" if dispatch_notes else ""),
+                            details_rows=[
+                                ("Order Number", f"#{order.order_number}"),
+                                ("Customer", order.customer_name),
+                                ("Courier / AWB", f"{order.courier_partner or '—'} / {order.tracking_number or '—'}"),
+                            ],
+                            request=request,
+                        )
             except Exception as exc:
-                logger.warning("Could not dispatch customer delivery status email on admin status change: %s", exc)
+                logger.warning("Could not dispatch delivery status email on admin status change: %s", exc)
 
             return Response(OrderSerializer(order).data)
         return Response({'detail': 'Invalid order status'}, status=400)

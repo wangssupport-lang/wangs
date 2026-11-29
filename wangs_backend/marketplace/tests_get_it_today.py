@@ -222,3 +222,52 @@ class GetItTodayAndFreeDeliveryTests(TestCase):
         self.assertTrue(Order.objects.filter(id=order.id).exists())
         logs = self.client.get('/api/admin/audit-logs/?role=ADMIN')
         self.assertTrue(any(l['action'] == 'ADMIN_SELLER_DELETED' for l in logs.data))
+
+    def test_seller_multiple_notification_emails_receive_order_fulfillment_and_admin_updates(self):
+        self.client.force_authenticate(user=self.seller_user)
+        resp = self.client.patch(
+            '/api/manufacturer/profile/',
+            {
+                'contact_email': 'primary@gmail.com',
+                'notification_emails': ['second@gmail.com', 'third@yahoo.com'],
+            },
+            format='json',
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.seller.refresh_from_db()
+        emails = self.seller.get_notification_emails()
+        self.assertIn('primary@gmail.com', emails)
+        self.assertIn('second@gmail.com', emails)
+        self.assertIn('third@yahoo.com', emails)
+
+        order = self._create_same_day_order()
+        item = order.items.first()
+
+        # Fulfillment updates (PACKED, DISPATCHED, DELIVERED) notify all seller email accounts
+        with patch('marketplace.resend_service.dispatch_email', return_value=(True, {'ok': True})) as mock_dispatch:
+            for st in ('PACKED', 'DISPATCHED', 'DELIVERED'):
+                r = self.client.patch(
+                    '/api/manufacturer/orders/',
+                    {'order_item_id': item.id, 'fulfillment_status': st},
+                    format='json',
+                )
+                self.assertEqual(r.status_code, status.HTTP_200_OK)
+
+            sent_to = {call.args[0] for call in mock_dispatch.call_args_list}
+            self.assertIn('primary@gmail.com', sent_to)
+            self.assertIn('second@gmail.com', sent_to)
+            self.assertIn('third@yahoo.com', sent_to)
+
+        # Admin status update to seller also notifies all seller email accounts
+        self.client.force_authenticate(user=self.admin_user)
+        with patch('marketplace.resend_service.dispatch_email', return_value=(True, {'ok': True})) as mock_admin_dispatch:
+            r_adm = self.client.post(
+                f'/api/admin/manufacturers/{self.seller.id}/update_status/',
+                {'status': 'SUSPENDED', 'admin_review_notes': 'Temp review'},
+                format='json',
+            )
+            self.assertEqual(r_adm.status_code, status.HTTP_200_OK)
+            adm_sent_to = {call.args[0] for call in mock_admin_dispatch.call_args_list}
+            self.assertIn('primary@gmail.com', adm_sent_to)
+            self.assertIn('second@gmail.com', adm_sent_to)
+            self.assertIn('third@yahoo.com', adm_sent_to)

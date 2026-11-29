@@ -142,6 +142,11 @@ class ManufacturerProfile(models.Model):
     brand_story = models.TextField(blank=True, default='')
     location_district = models.CharField(max_length=100, default='Kohima, Nagaland')
     contact_email = models.EmailField()
+    notification_emails = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Additional email accounts to receive seller order, fulfillment, and admin notifications."
+    )
     contact_phone = models.CharField(max_length=20)
     business_address = models.TextField()
     postal_code = models.CharField(max_length=10)
@@ -249,6 +254,24 @@ class ManufacturerProfile(models.Model):
 
     def __str__(self):
         return f"{self.business_name} ({self.get_status_display()})"
+
+    def get_notification_emails(self):
+        """Returns deduplicated list of seller email accounts (primary + additional notification emails)."""
+        emails = []
+        seen = set()
+        candidates = [self.contact_email]
+        if isinstance(self.notification_emails, list):
+            candidates.extend(self.notification_emails)
+        elif isinstance(self.notification_emails, str) and self.notification_emails.strip():
+            candidates.extend([e.strip() for e in self.notification_emails.split(',')])
+        if self.user_id and getattr(self.user, 'email', None):
+            candidates.append(self.user.email)
+        for em in candidates:
+            clean = (em or '').strip().lower()
+            if clean and '@' in clean and clean not in seen:
+                seen.add(clean)
+                emails.append(clean)
+        return emails
 
 
 class ComplianceDocument(models.Model):
