@@ -15,6 +15,7 @@ from marketplace.models import (
     Order,
     OrderItem,
     Product,
+    ProductReview,
     User,
 )
 from marketplace.serializers import ProductListSerializer
@@ -271,3 +272,69 @@ class GetItTodayAndFreeDeliveryTests(TestCase):
             self.assertIn('primary@gmail.com', adm_sent_to)
             self.assertIn('second@gmail.com', adm_sent_to)
             self.assertIn('third@yahoo.com', adm_sent_to)
+
+    def test_admin_and_vendor_reviews_endpoints(self):
+        other_user = User.objects.create_user(
+            username='other_seller', email='other@gmail.com', password='pass1234', role=User.Role.MANUFACTURER
+        )
+        other_seller = ManufacturerProfile.objects.create(
+            user=other_user,
+            business_name='Other Kitchen',
+            slug='other-kitchen',
+            contact_email='other@gmail.com',
+            contact_phone='9876500099',
+            business_address='Dimapur',
+            postal_code='797112',
+            status=ManufacturerProfile.Status.APPROVED,
+        )
+        other_prod = Product.objects.create(
+            manufacturer=other_seller,
+            category=self.category,
+            title='Bamboo Shoot Pickle',
+            slug='bamboo-shoot-pickle',
+            description='Authentic bamboo shoot.',
+            price=Decimal('250.00'),
+            weight_grams=250,
+            stock_quantity=5,
+            status=Product.Status.APPROVED,
+            is_active=True,
+        )
+        r1 = ProductReview.objects.create(
+            product=self.product,
+            user=self.customer_user,
+            author_name='Ato',
+            rating=5,
+            title='Delicious',
+            comment='Great taste!',
+            is_verified_buyer=True,
+        )
+        r2 = ProductReview.objects.create(
+            product=other_prod,
+            user=self.customer_user,
+            author_name='Kivi',
+            rating=4,
+            title='Nice',
+            comment='Good!',
+            is_verified_buyer=True,
+        )
+
+        # Vendor sees ONLY reviews on their own products
+        self.client.force_authenticate(user=self.seller_user)
+        v_resp = self.client.get('/api/manufacturer/reviews/')
+        self.assertEqual(v_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(v_resp.data['total_reviews'], 1)
+        self.assertEqual(v_resp.data['reviews'][0]['id'], r1.id)
+        self.assertEqual(v_resp.data['reviews'][0]['seller_name'], 'Kohima Kitchen')
+
+        # Admin sees ALL reviews across all sellers
+        self.client.force_authenticate(user=self.admin_user)
+        a_resp = self.client.get('/api/admin/reviews/')
+        self.assertEqual(a_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(a_resp.data['total_reviews'], 2)
+        ids = {r['id'] for r in a_resp.data['reviews']}
+        self.assertEqual(ids, {r1.id, r2.id})
+
+        # Admin can delete a review
+        d_resp = self.client.delete(f'/api/admin/reviews/{r2.id}/')
+        self.assertEqual(d_resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(ProductReview.objects.filter(id=r2.id).exists())

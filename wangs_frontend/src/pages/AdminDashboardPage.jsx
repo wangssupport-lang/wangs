@@ -491,6 +491,9 @@ export default function AdminDashboardPage() {
   const [products, setProducts] = useState(() => cachedData?.products || []);
   const [orders, setOrders] = useState(() => cachedData?.orders || []);
   const [sameDayRequests, setSameDayRequests] = useState([]);
+  const [adminReviews, setAdminReviews] = useState({ total_reviews: 0, average_rating: null, verified_count: 0, reviews: [] });
+  const [reviewRatingFilter, setReviewRatingFilter] = useState('ALL');
+  const [reviewSearch, setReviewSearch] = useState('');
   const [commissionData, setCommissionData] = useState(() => cachedData?.commissionData || null);
   const [settlementData, setSettlementData] = useState(() => cachedData?.settlementData || null);
   const [auditLogs, setAuditLogs] = useState(() => cachedData?.auditLogs || []);
@@ -669,7 +672,7 @@ export default function AdminDashboardPage() {
         api.getAdminHeroBanners(),
         api.getAdminCategories(),
       ]);
-      const [logsRes, usrsRes, subsRes, noticesRes, couriersRes, orbitalRes, sameDayRes] = await Promise.allSettled([
+      const [logsRes, usrsRes, subsRes, noticesRes, couriersRes, orbitalRes, sameDayRes, reviewsRes] = await Promise.allSettled([
         api.getAuditLogs(),
         api.getAdminUsers(),
         api.getMaintenanceSubscribers(),
@@ -677,6 +680,7 @@ export default function AdminDashboardPage() {
         api.getAdminCouriers(),
         api.getAdminOrbitalShowcase(),
         api.getAdminSameDayRequests(),
+        api.getAdminReviews(),
       ]);
 
       const parsedProds = prodsRes.status === 'fulfilled' ? extractList(prodsRes.value) : (cachedData?.products || []);
@@ -695,6 +699,9 @@ export default function AdminDashboardPage() {
       setOrders(parsedOrds);
       if (sameDayRes?.status === 'fulfilled' && Array.isArray(sameDayRes.value?.requests)) {
         setSameDayRequests(sameDayRes.value.requests);
+      }
+      if (reviewsRes?.status === 'fulfilled' && reviewsRes.value) {
+        setAdminReviews(reviewsRes.value);
       }
       setCommissionData(parsedComm);
       setSettlementData(parsedStl);
@@ -2040,6 +2047,7 @@ export default function AdminDashboardPage() {
           isNotice: activeProductNotifications.length > 0
         },
         { id: 'orders', label: 'Orders', icon: ShoppingBag, count: ordersList.length },
+        { id: 'reviews', label: 'Customer Reviews', icon: Star, count: adminReviews?.total_reviews || 0 },
         { id: 'rewards', label: 'Wangs Rewards', icon: Sparkles },
         {
           id: 'couriers',
@@ -6908,6 +6916,108 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Tab: Customer Reviews (All Sellers & Products) */}
+      {activeTab === 'reviews' && (
+        <div className="bg-white rounded-2xl border border-stone-200 shadow-sm p-6 text-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+            <div>
+              <h3 className="font-serif font-bold text-base text-stone-900">
+                All Customer Reviews ({adminReviews?.total_reviews || 0})
+              </h3>
+              <p className="text-[11px] text-stone-500">
+                Average Rating: <strong>{adminReviews?.average_rating ?? '—'}</strong> · Verified Buyers: <strong>{adminReviews?.verified_count || 0}</strong>
+              </p>
+            </div>
+            <input
+              type="text"
+              value={reviewSearch}
+              onChange={(e) => setReviewSearch(e.target.value)}
+              placeholder="Search product, seller, reviewer..."
+              className="px-3 py-1.5 rounded-lg border border-stone-200 text-xs w-60 focus:outline-none focus:border-stone-400"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {['ALL', '5', '4', '3', '2', '1'].map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setReviewRatingFilter(r)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-bold cursor-pointer ${
+                  reviewRatingFilter === r ? 'bg-[#1F4A2E] text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                }`}
+              >
+                {r === 'ALL' ? 'All Ratings' : `${r} ★`}
+              </button>
+            ))}
+          </div>
+
+          <div className="divide-y divide-stone-100">
+            {(() => {
+              const q = reviewSearch.trim().toLowerCase();
+              const list = (adminReviews?.reviews || []).filter((rev) => {
+                if (reviewRatingFilter !== 'ALL' && String(rev.rating) !== reviewRatingFilter) return false;
+                if (!q) return true;
+                return (
+                  (rev.product_title || '').toLowerCase().includes(q) ||
+                  (rev.seller_name || '').toLowerCase().includes(q) ||
+                  (rev.author_name || '').toLowerCase().includes(q) ||
+                  (rev.title || '').toLowerCase().includes(q) ||
+                  (rev.comment || '').toLowerCase().includes(q)
+                );
+              });
+              if (list.length === 0) {
+                return <p className="py-8 text-center text-stone-400">No reviews found.</p>;
+              }
+              return list.map((rev) => (
+                <div key={rev.id} className="py-3.5 flex items-start justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">
+                        {'★'.repeat(rev.rating || 5)} ({rev.rating}/5)
+                      </span>
+                      <span className="font-bold text-stone-900">{rev.product_title}</span>
+                      {rev.seller_name && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                          Seller: {rev.seller_name}
+                        </span>
+                      )}
+                      {rev.is_verified_buyer && (
+                        <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 text-[10px] font-semibold">
+                          Verified Buyer
+                        </span>
+                      )}
+                    </div>
+                    {rev.title && <p className="font-semibold text-stone-800">{rev.title}</p>}
+                    <p className="text-stone-600 leading-relaxed">{rev.comment}</p>
+                    <p className="text-[11px] text-stone-400">
+                      By <strong>{rev.author_name}</strong>{rev.location ? ` (${rev.location})` : ''} · {new Date(rev.created_at).toLocaleString()}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!window.confirm(`Delete review by "${rev.author_name}" on "${rev.product_title}"?`)) return;
+                      try {
+                        await api.deleteAdminReview(rev.id);
+                        toast.success('Review deleted.');
+                        const fresh = await api.getAdminReviews();
+                        setAdminReviews(fresh);
+                      } catch (err) {
+                        toast.error(err.message || 'Failed to delete review');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-semibold shrink-0 cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ));
+            })()}
           </div>
         </div>
       )}

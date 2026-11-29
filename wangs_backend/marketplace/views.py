@@ -7069,6 +7069,85 @@ class AdminSameDayRequestsView(views.APIView):
         return Response({'count': len(results), 'requests': results})
 
 
+class AdminReviewsView(views.APIView):
+    """
+    GET /api/admin/reviews/
+    DELETE /api/admin/reviews/<int:pk>/
+    Lists all product reviews across all sellers for Admin Dashboard visibility & moderation.
+    """
+    permission_classes = [IsAdminUserRole]
+
+    def get(self, request):
+        from django.db.models import Avg
+        qs = ProductReview.objects.select_related('product', 'product__manufacturer', 'user').order_by('-created_at')
+        rating_param = (request.query_params.get('rating') or '').strip()
+        if rating_param.isdigit():
+            qs = qs.filter(rating=int(rating_param))
+        seller_id = (request.query_params.get('seller_id') or '').strip()
+        if seller_id.isdigit():
+            qs = qs.filter(product__manufacturer_id=int(seller_id))
+        q = (request.query_params.get('q') or '').strip()
+        if q:
+            qs = qs.filter(
+                Q(product__title__icontains=q)
+                | Q(product__manufacturer__business_name__icontains=q)
+                | Q(author_name__icontains=q)
+                | Q(title__icontains=q)
+                | Q(comment__icontains=q)
+            )
+        total_reviews = qs.count()
+        avg_val = qs.aggregate(avg=Avg('rating'))['avg']
+        verified_count = qs.filter(is_verified_buyer=True).count()
+        serialized = ProductReviewSerializer(qs[:200], many=True).data
+        return Response({
+            'total_reviews': total_reviews,
+            'average_rating': round(float(avg_val), 2) if avg_val is not None else None,
+            'verified_count': verified_count,
+            'reviews': serialized,
+        })
+
+    def delete(self, request, pk=None):
+        review = get_object_or_404(ProductReview, pk=pk)
+        review_info = {
+            'product_title': review.product.title if review.product else '',
+            'author_name': review.author_name,
+            'rating': review.rating,
+        }
+        review.delete()
+        AuditLog.objects.create(
+            user=request.user,
+            action='ADMIN_REVIEW_DELETED',
+            target_model='ProductReview',
+            target_id=str(pk),
+            details=review_info,
+            ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ManufacturerReviewsView(views.APIView):
+    """
+    GET /api/manufacturer/reviews/
+    Lists all customer reviews for the authenticated vendor/seller's own products.
+    """
+    permission_classes = [IsManufacturerUser]
+
+    def get(self, request):
+        from django.db.models import Avg
+        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        qs = ProductReview.objects.filter(product__manufacturer=profile).select_related('product', 'product__manufacturer').order_by('-created_at')
+        total_reviews = qs.count()
+        avg_val = qs.aggregate(avg=Avg('rating'))['avg']
+        verified_count = qs.filter(is_verified_buyer=True).count()
+        return Response({
+            'total_reviews': total_reviews,
+            'average_rating': round(float(avg_val), 2) if avg_val is not None else None,
+            'verified_count': verified_count,
+            'reviews': ProductReviewSerializer(qs[:200], many=True).data,
+        })
+
+
+
 
 
 

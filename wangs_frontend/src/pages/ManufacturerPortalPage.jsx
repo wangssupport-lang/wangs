@@ -8,7 +8,7 @@ import {
   UploadCloud, User, Image as ImageIcon, ChevronRight, ExternalLink, HelpCircle,
   SlidersHorizontal, Check, Info, BadgeCheck, Layers,
   Bell, Menu, Wallet, ShoppingBag, ShoppingCart, TrendingUp,
-  BarChart3, Home, LayoutGrid, Settings as SettingsIcon, Headphones, Zap
+  BarChart3, Home, LayoutGrid, Settings as SettingsIcon, Headphones, Zap, Star
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -183,6 +183,9 @@ export default function ManufacturerPortalPage() {
   const [quickStockModal, setQuickStockModal] = useState(null);
   const [showAddProductModal, setShowAddProductModal] = useState(false);
 
+  const [vendorReviews, setVendorReviews] = useState({ total_reviews: 0, average_rating: null, verified_count: 0, reviews: [] });
+  const [reviewRatingFilter, setReviewRatingFilter] = useState('ALL');
+
   // Profile & Logo Management state
   const [logoUploading, setLogoUploading] = useState(false);
   const [profileForm, setProfileForm] = useState({
@@ -341,13 +344,14 @@ export default function ManufacturerPortalPage() {
         return profData;
       });
 
-      const [profData, prodsData, catsData, ordsData, finData, earningsData] = await Promise.all([
+      const [profData, prodsData, catsData, ordsData, finData, earningsData, reviewsData] = await Promise.all([
         profPromise,
         api.getManufacturerProducts().catch(() => []),
         api.getCategories().catch(() => []),
         api.getManufacturerOrders().catch(() => []),
         api.getManufacturerFinancials().catch(() => null),
         api.getSellerEarnings().catch(() => null),
+        api.getManufacturerReviews().catch(() => null),
       ]);
       const rawProducts = Array.isArray(prodsData) ? prodsData : (prodsData?.results || []);
       const rawCategories = Array.isArray(catsData) ? catsData : (catsData?.results || []);
@@ -358,6 +362,9 @@ export default function ManufacturerPortalPage() {
       setOrders(rawOrders);
       setFinancials(finData);
       setSellerEarnings(earningsData);
+      if (reviewsData) {
+        setVendorReviews(reviewsData);
+      }
       if (rawCategories?.length && !newProd.category_id) {
         setNewProd((p) => ({ ...p, category_id: rawCategories[0].id }));
       }
@@ -984,6 +991,7 @@ export default function ManufacturerPortalPage() {
     { id: 'overview', label: 'Overview', icon: Home },
     { id: 'products', label: 'Products', icon: Package, badge: safeProducts.length },
     { id: 'orders', label: 'Orders', icon: ShoppingCart, alertBadge: pendingOrders.length },
+    { id: 'reviews', label: 'Product Reviews', icon: Star, badge: vendorReviews?.total_reviews || 0 },
     { id: 'financials', label: 'Earnings', icon: Wallet },
     { id: 'delivery', label: 'Delivery & Rates', icon: Truck },
     { id: 'settings', sub: 'brand', label: 'Store Profile', icon: Store },
@@ -2861,6 +2869,90 @@ export default function ManufacturerPortalPage() {
           <React.Suspense fallback={<div className="py-12 text-center text-xs text-stone-500">Loading delivery settings...</div>}>
             <ManufacturerDeliveryTab profile={profile} toast={toast} />
           </React.Suspense>
+        )}
+
+        {/* ==============================================================
+            PRODUCT REVIEWS TAB (VENDOR'S OWN PRODUCTS)
+           ============================================================== */}
+        {activeTab === 'reviews' && (
+          <div className="space-y-5 text-xs animate-fade-in">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+                <p className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">Total Product Reviews</p>
+                <p className="text-2xl font-serif font-bold text-stone-900 mt-1">{vendorReviews?.total_reviews || 0}</p>
+              </div>
+              <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+                <p className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">Average Rating</p>
+                <p className="text-2xl font-serif font-bold text-amber-600 mt-1">
+                  {vendorReviews?.average_rating ? `${vendorReviews.average_rating} ★` : '—'}
+                </p>
+              </div>
+              <div className="bg-white rounded-2xl border border-stone-200 p-4 shadow-2xs">
+                <p className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">Verified Buyers</p>
+                <p className="text-2xl font-serif font-bold text-emerald-800 mt-1">{vendorReviews?.verified_count || 0}</p>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-stone-200 p-5 shadow-2xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                <h3 className="font-serif font-bold text-base text-stone-900">Customer Reviews for Your Products</h3>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {['ALL', '5', '4', '3', '2', '1'].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setReviewRatingFilter(r)}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold cursor-pointer ${
+                        reviewRatingFilter === r ? 'bg-[#113820] text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                      }`}
+                    >
+                      {r === 'ALL' ? 'All' : `${r} ★`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="divide-y divide-stone-100">
+                {(() => {
+                  const list = (vendorReviews?.reviews || []).filter((rev) =>
+                    reviewRatingFilter === 'ALL' ? true : String(rev.rating) === reviewRatingFilter
+                  );
+                  if (list.length === 0) {
+                    return (
+                      <p className="py-10 text-center text-stone-400">
+                        No customer reviews for your products yet.
+                      </p>
+                    );
+                  }
+                  return list.map((rev) => (
+                    <div key={rev.id} className="py-3.5 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[10px]">
+                            {'★'.repeat(rev.rating || 5)} ({rev.rating}/5)
+                          </span>
+                          <span className="font-bold text-stone-900">{rev.product_title}</span>
+                          {rev.is_verified_buyer && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
+                              Verified Purchase
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-stone-400">
+                          {new Date(rev.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </span>
+                      </div>
+                      {rev.title && <p className="font-semibold text-stone-800">{rev.title}</p>}
+                      <p className="text-stone-600 leading-relaxed">{rev.comment}</p>
+                      <p className="text-[11px] text-stone-400">
+                        By <strong>{rev.author_name}</strong>{rev.location ? ` · ${rev.location}` : ''}
+                      </p>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
+          </div>
         )}
       </main>
       </div>

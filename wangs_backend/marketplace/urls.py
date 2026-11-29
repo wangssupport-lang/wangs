@@ -50,7 +50,8 @@ from .views import (
     AdminSellerEarningsListView, AdminSellerEarningsDetailView,
     DeleteMyAccountView,
     CustomerComplaintView, AdminComplaintListView, AdminComplaintActionView,
-    ManufacturerSameDayFeeView, CustomerSameDayFeeDecisionView, AdminSameDayRequestsView
+    ManufacturerSameDayFeeView, CustomerSameDayFeeDecisionView, AdminSameDayRequestsView,
+    AdminReviewsView, ManufacturerReviewsView
 )
 
 router = DefaultRouter()
@@ -153,7 +154,10 @@ urlpatterns = [
     path('manufacturer/profile/', ManufacturerProfileView.as_view(), name='mfg-profile'),
     path('manufacturer/orders/', ManufacturerOrdersView.as_view(), name='mfg-orders'),
     path('manufacturer/orders/same-day-fee/', ManufacturerSameDayFeeView.as_view(), name='mfg-same-day-fee'),
+    path('manufacturer/reviews/', ManufacturerReviewsView.as_view(), name='mfg-reviews'),
     path('admin/same-day-requests/', AdminSameDayRequestsView.as_view(), name='admin-same-day-requests'),
+    path('admin/reviews/', AdminReviewsView.as_view(), name='admin-reviews'),
+    path('admin/reviews/<int:pk>/', AdminReviewsView.as_view(), name='admin-review-detail'),
     path('manufacturer/financials/', ManufacturerFinancialsView.as_view(), name='mfg-financials'),
     path('manufacturer/delivery/rates/', ManufacturerDeliveryRateListCreateView.as_view(), name='mfg-delivery-rates'),
     path('manufacturer/delivery/rates/<int:pk>/', ManufacturerDeliveryRateDetailView.as_view(), name='mfg-delivery-rate-detail'),

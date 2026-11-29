@@ -661,6 +661,9 @@ export const api = {
   submitManufacturerSameDayFee: (body) => apiRequest('/manufacturer/orders/same-day-fee/', { method: 'POST', body: JSON.stringify(body) }),
   respondSameDayFee: (orderNumber, decision) => apiRequest(`/orders/${encodeURIComponent(orderNumber)}/same-day-decision/`, { method: 'POST', body: JSON.stringify({ decision }) }),
   getAdminSameDayRequests: () => apiRequest('/admin/same-day-requests/'),
+  getAdminReviews: (params) => apiRequest('/admin/reviews/' + (params ? '?' + new URLSearchParams(params).toString() : '')),
+  deleteAdminReview: (id) => apiRequest(`/admin/reviews/${id}/`, { method: 'DELETE' }),
+  getManufacturerReviews: () => apiRequest('/manufacturer/reviews/'),
 
   refreshToken: (refresh) => apiRequest('/auth/token/refresh/', { method: 'POST', body: JSON.stringify({ refresh }) }),
 };

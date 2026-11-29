@@ -885,17 +885,21 @@ class ProductReviewSerializer(serializers.ModelSerializer):
     product_slug = serializers.CharField(source='product.slug', read_only=True)
     product_image = serializers.CharField(source='product.primary_image_url', read_only=True)
     product_weight = serializers.IntegerField(source='product.weight_grams', read_only=True)
+    seller_name = serializers.CharField(source='product.manufacturer.business_name', read_only=True, default='')
+    seller_id = serializers.IntegerField(source='product.manufacturer_id', read_only=True)
 
     class Meta:
         model = ProductReview
         fields = [
             'id', 'product', 'product_title', 'product_slug', 'product_image', 'product_weight',
+            'seller_id', 'seller_name',
             'author_name', 'location', 'rating', 'title', 'comment', 'image_url',
             'is_verified_buyer', 'created_at'
         ]
         read_only_fields = [
             'id', 'is_verified_buyer', 'created_at',
-            'product_title', 'product_slug', 'product_image', 'product_weight'
+            'product_title', 'product_slug', 'product_image', 'product_weight',
+            'seller_id', 'seller_name'
         ]
 
 
