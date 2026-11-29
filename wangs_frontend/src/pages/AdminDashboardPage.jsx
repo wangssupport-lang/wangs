@@ -2041,7 +2041,7 @@ export default function AdminDashboardPage() {
           isAlert: totalYetToApprove > 0
         },
         { id: 'manufacturers', label: 'Brand Sellers', icon: Award, count: manufacturersList.length },
-        { id: 'users', label: 'Customers & Users', icon: Users, count: metrics?.total_users ?? usersList.length },
+        { id: 'users', label: 'Customers & Users', icon: Users, count: usersList.length || metrics?.total_users || 0 },
         {
           id: 'products',
           label: 'Catalog Moderation',

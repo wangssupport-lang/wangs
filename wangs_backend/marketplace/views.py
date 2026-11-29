@@ -2714,8 +2714,8 @@ class AdminMetricsView(views.APIView):
         customer_platform_fees = order_sums['customer_platform_fees'] or Decimal('0.00')
         delivery_collections = order_sums['delivery_collections'] or Decimal('0.00')
 
-        total_users = User.objects.count()
-        total_customers = User.objects.filter(role=User.Role.CUSTOMER).count()
+        total_users = User.objects.exclude(manufacturer_profile__is_deleted=True).count()
+        total_customers = User.objects.filter(role=User.Role.CUSTOMER).exclude(manufacturer_profile__is_deleted=True).count()
         authorized_sellers = User.objects.filter(can_sell=True).count()
         active_manufacturers = ManufacturerProfile.objects.filter(
             status=ManufacturerProfile.Status.APPROVED, is_deleted=False
@@ -3295,7 +3295,9 @@ class AdminUserViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet):
     pagination_class = None
 
     def get_queryset(self):
-        return User.objects.select_related('manufacturer_profile').prefetch_related('addresses').annotate(
+        return User.objects.exclude(
+            manufacturer_profile__is_deleted=True
+        ).select_related('manufacturer_profile').prefetch_related('addresses').annotate(
             _orders_count=Count('orders', distinct=True),
             _total_spent=Coalesce(
                 Sum('orders__total_amount', filter=Q(orders__payment_status=Order.PaymentStatus.PAID)),
