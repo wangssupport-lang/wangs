@@ -18,6 +18,13 @@ def send_smtp_email(to_email: str, subject: str, html_content: str):
     if not to_email:
         return False, {"error": "No recipient email address provided."}
 
+    if (
+        os.getenv('WANGS_ALLOW_INTERNAL_DOMAIN_EMAIL', '').lower() != 'true'
+        and to_email.endswith(('@wangs.in', '@example.com', '@test.com'))
+    ):
+        logger.info("Skipping email dispatch to non-routable/placeholder address %s", to_email)
+        return False, {"skipped": True, "error": f"Skipped placeholder domain address: {to_email}"}
+
     host_user = (os.getenv('EMAIL_HOST_USER') or getattr(settings, 'EMAIL_HOST_USER', '') or 'wangssupport@gmail.com').strip()
     host_pass = (os.getenv('EMAIL_HOST_PASSWORD') or getattr(settings, 'EMAIL_HOST_PASSWORD', '') or 'xphhqfosryvzyscc').replace(' ', '').strip()
     if not host_user or not host_pass:
@@ -95,6 +102,13 @@ def send_resend_email(to_email: str, subject: str, html_content: str):
     if not to_email:
         return False, {"error": "No recipient email address provided."}
 
+    if (
+        os.getenv('WANGS_ALLOW_INTERNAL_DOMAIN_EMAIL', '').lower() != 'true'
+        and to_email.endswith(('@wangs.in', '@example.com', '@test.com'))
+    ):
+        logger.info("Skipping email dispatch to non-routable/placeholder address %s", to_email)
+        return False, {"skipped": True, "error": f"Skipped placeholder domain address: {to_email}"}
+
     api_key = (os.getenv('RESEND_API_KEY') or getattr(settings, 'RESEND_API_KEY', '')).strip()
     from_email = (os.getenv('RESEND_FROM_EMAIL') or getattr(settings, 'RESEND_FROM_EMAIL', 'onboarding@resend.dev')).strip()
 
@@ -160,6 +174,13 @@ def dispatch_email(to_email: str, subject: str, html_content: str):
     to_email = (to_email or '').strip().lower()
     if not to_email:
         return False, {"error": "No recipient email address provided."}
+
+    if (
+        os.getenv('WANGS_ALLOW_INTERNAL_DOMAIN_EMAIL', '').lower() != 'true'
+        and to_email.endswith(('@wangs.in', '@example.com', '@test.com'))
+    ):
+        logger.info("Skipping email dispatch to non-routable/placeholder address %s", to_email)
+        return False, {"skipped": True, "error": f"Skipped placeholder domain address: {to_email}"}
 
     try:
         from dotenv import load_dotenv

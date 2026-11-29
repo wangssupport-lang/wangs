@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
   MapPin, Navigation, Clock, ShoppingBag, ArrowRight,
@@ -17,6 +17,8 @@ export default function GetItTodayPage() {
   const { user } = useAuth();
   const { addToCart } = useCart();
   const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
 
   const [locationState, setLocationState] = useState(() => {
     try {
@@ -68,11 +70,17 @@ export default function GetItTodayPage() {
       const data = await api.getItTodayProducts(clean);
       setResult(data);
     } catch (err) {
-      toast.error(err.message || 'Could not check same-day availability');
+      const msg = err.message || 'Could not check same-day availability';
+      setResult({
+        status_code: 'ERROR',
+        message: msg,
+        products: [],
+      });
+      toastRef.current.error(msg);
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, []);
 
   useEffect(() => {
     api.detectGetItTodayLocation({})
