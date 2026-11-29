@@ -125,6 +125,10 @@ class LoginView(views.APIView):
                 is_valid_pass = True
 
         if user and is_valid_pass:
+            if hasattr(user, 'manufacturer_profile') and getattr(user.manufacturer_profile, 'is_deleted', False):
+                return Response({
+                    'detail': 'This seller account has been removed by administration. Contact wangssupport@gmail.com for assistance.'
+                }, status=status.HTTP_403_FORBIDDEN)
             if getattr(user, 'is_banned', False) or not user.is_active:
                 reason = getattr(user, 'ban_reason', None) or 'Platform policy or compliance violation.'
                 return Response({
@@ -585,7 +589,8 @@ class BrandListView(views.APIView):
         if cached_data is not None:
             return Response(cached_data, headers={'Cache-Control': 'public, max-age=60, stale-while-revalidate=120'})
         qs = ManufacturerProfile.objects.filter(
-            status=ManufacturerProfile.Status.APPROVED
+            status=ManufacturerProfile.Status.APPROVED,
+            is_deleted=False,
         ).prefetch_related(
             Prefetch(
                 'products',
@@ -656,7 +661,8 @@ class BrandDetailView(views.APIView):
         brand = get_object_or_404(
             ManufacturerProfile,
             slug=slug,
-            status=ManufacturerProfile.Status.APPROVED
+            status=ManufacturerProfile.Status.APPROVED,
+            is_deleted=False,
         )
         products = Product.objects.filter(
             manufacturer=brand,
@@ -681,7 +687,8 @@ class PublicNotificationView(views.APIView):
     def get(self, request):
         notifications = []
         recent_sellers = ManufacturerProfile.objects.filter(
-            status=ManufacturerProfile.Status.APPROVED
+            status=ManufacturerProfile.Status.APPROVED,
+            is_deleted=False,
         ).order_by('-created_at')[:8]
 
         for s in recent_sellers:
@@ -761,7 +768,8 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         qs = Product.objects.filter(
             is_active=True,
             status=Product.Status.APPROVED,
-            manufacturer__status=ManufacturerProfile.Status.APPROVED
+            manufacturer__status=ManufacturerProfile.Status.APPROVED,
+            manufacturer__is_deleted=False,
         ).select_related('category', 'manufacturer').prefetch_related(*prefetch_fields)
 
         category_slug = self.request.query_params.get('category')
@@ -2709,15 +2717,21 @@ class AdminMetricsView(views.APIView):
         total_users = User.objects.count()
         total_customers = User.objects.filter(role=User.Role.CUSTOMER).count()
         authorized_sellers = User.objects.filter(can_sell=True).count()
-        active_manufacturers = ManufacturerProfile.objects.filter(status=ManufacturerProfile.Status.APPROVED).count()
-        pending_sellers = ManufacturerProfile.objects.filter(status=ManufacturerProfile.Status.PENDING).count()
-        pending_products = Product.objects.filter(status=Product.Status.PENDING).count()
-        active_products = Product.objects.filter(status=Product.Status.APPROVED, is_active=True).count()
+        active_manufacturers = ManufacturerProfile.objects.filter(
+            status=ManufacturerProfile.Status.APPROVED, is_deleted=False
+        ).count()
+        pending_sellers = ManufacturerProfile.objects.filter(
+            status=ManufacturerProfile.Status.PENDING, is_deleted=False
+        ).count()
+        pending_products = Product.objects.filter(status=Product.Status.PENDING, manufacturer__is_deleted=False).count()
+        active_products = Product.objects.filter(
+            status=Product.Status.APPROVED, is_active=True, manufacturer__is_deleted=False
+        ).count()
         pending_refunds = Refund.objects.filter(status=Refund.Status.REQUESTED).count()
         pending_auth_requests = AuditLog.objects.filter(action='SELLER_AUTHORIZATION_REQUESTED').count()
 
         # Platform All-Seller Totals
-        total_products_all_sellers = Product.objects.count()
+        total_products_all_sellers = Product.objects.filter(manufacturer__is_deleted=False).count()
         item_sums = OrderItem.objects.filter(
             order__payment_status=Order.PaymentStatus.PAID
         ).aggregate(
@@ -2746,7 +2760,8 @@ class AdminMetricsView(views.APIView):
             created_at__gte=start_date
         ).prefetch_related('items'))
         recent_producers = list(ManufacturerProfile.objects.filter(
-            created_at__gte=start_date
+            created_at__gte=start_date,
+            is_deleted=False,
         ).values('created_at'))
         recent_users = list(User.objects.filter(
             date_joined__gte=start_date
@@ -2824,10 +2839,26 @@ class AdminMetricsView(views.APIView):
 
 
 class AdminManufacturerViewSet(viewsets.ModelViewSet):
-    queryset = ManufacturerProfile.objects.select_related('user').order_by('-created_at')
+    queryset = ManufacturerProfile.objects.filter(is_deleted=False).select_related('user').order_by('-created_at')
     serializer_class = ManufacturerProfileSerializer
     permission_classes = [IsAdminUserRole]
     pagination_class = None
+
+    def get_queryset(self):
+        qs = ManufacturerProfile.objects.filter(is_deleted=False).select_related('user').order_by('-created_at')
+        status_param = (self.request.query_params.get('status') or '').strip().upper()
+        if status_param and status_param in ManufacturerProfile.Status.values:
+            qs = qs.filter(status=status_param)
+        search = (self.request.query_params.get('search') or '').strip()
+        if search:
+            qs = qs.filter(
+                Q(business_name__icontains=search)
+                | Q(contact_email__icontains=search)
+                | Q(location_district__icontains=search)
+                | Q(fssai_license_number__icontains=search)
+                | Q(contact_phone__icontains=search)
+            )
+        return qs
 
     def finalize_response(self, request, response, *args, **kwargs):
         resp = super().finalize_response(request, response, *args, **kwargs)
@@ -3003,62 +3034,93 @@ class AdminManufacturerViewSet(viewsets.ModelViewSet):
         })
 
     def destroy(self, request, *args, **kwargs):
-        mfg = self.get_object()
-        contact_email = mfg.contact_email
-        user = mfg.user
-        user_email = user.email if user else None
+        with transaction.atomic():
+            mfg = ManufacturerProfile.objects.select_for_update().select_related('user').filter(
+                pk=kwargs.get('pk'),
+                is_deleted=False,
+            ).first()
+            if not mfg:
+                return Response({'detail': 'Seller not found or already removed.'}, status=status.HTTP_404_NOT_FOUND)
 
-        # Safely nullify OrderItem snapshots so historical orders persist
-        OrderItem.objects.filter(manufacturer=mfg).update(manufacturer=None)
-        OrderItem.objects.filter(product__manufacturer=mfg).update(product=None)
+            contact_email = mfg.contact_email
+            user = mfg.user
+            user_email = user.email if user else None
+            mfg_id = mfg.id
+            business_name = mfg.business_name
 
-        # Clean up any audit logs for seller applications from this manufacturer
-        for em in filter(None, [contact_email, user_email]):
-            AuditLog.objects.filter(
-                action__in=['SELLER_AUTHORIZATION_REQUESTED', 'SELLER_AUTHORIZATION_APPROVED', 'SELLER_AUTHORIZATION_TOGGLED'],
-                details__email__iexact=em
-            ).delete()
+            # Notify seller's configured email accounts before archiving
+            try:
+                from .resend_service import send_seller_status_update_email
+                send_seller_status_update_email(
+                    manufacturer_profile=mfg,
+                    subject_title=f"Seller Account Removed: {business_name}",
+                    status_label="REMOVED",
+                    summary_message=(
+                        f"Your seller profile '{business_name}' on Wangs Marketplace has been removed by platform administration. "
+                        "Your storefront and product listings are no longer active, while historical order and financial records are preserved. "
+                        "If you have any questions, please contact wangssupport@gmail.com."
+                    ),
+                    details_rows=[
+                        ("Seller / Brand", business_name),
+                        ("Contact Email", contact_email or (user_email or '—')),
+                    ],
+                    request=request,
+                )
+            except Exception as mail_exc:
+                logger.warning("Could not notify deleted seller %s: %s", business_name, mail_exc)
 
-        mfg_id = mfg.id
-        business_name = mfg.business_name
+            # Soft-delete / archive seller so all historical orders, commissions, earnings, and ledger records remain intact
+            mfg.is_deleted = True
+            mfg.deleted_at = timezone.now()
+            mfg.deleted_by = request.user
+            mfg.is_featured = False
+            mfg.save(update_fields=['is_deleted', 'deleted_at', 'deleted_by', 'is_featured', 'updated_at'])
 
-        # Notify seller's configured email accounts before deleting the profile
-        try:
-            from .resend_service import send_seller_status_update_email
-            send_seller_status_update_email(
-                manufacturer_profile=mfg,
-                subject_title=f"Seller Account Removed: {business_name}",
-                status_label="DELETED",
-                summary_message=(
-                    f"Your seller profile '{business_name}' on Wangs Marketplace has been removed by platform administration. "
-                    "Your storefront and product listings are no longer active, while historical order records are preserved. "
-                    "If you have any questions, please contact wangssupport@gmail.com."
-                ),
-                details_rows=[
-                    ("Seller / Brand", business_name),
-                    ("Contact Email", contact_email or (user_email or '—')),
-                ],
-                request=request,
+            # Deactivate all products belonging to this seller
+            Product.objects.filter(manufacturer=mfg).update(is_active=False)
+
+            # Revoke seller login & selling capability without destroying user/financial history
+            if user and not user.is_staff:
+                user.can_sell = False
+                user.is_active = False
+                user.is_banned = True
+                user.ban_reason = 'Seller account removed by administration.'
+                user.banned_at = timezone.now()
+                if user.role == User.Role.MANUFACTURER:
+                    user.role = User.Role.CUSTOMER
+                user.save(update_fields=['can_sell', 'is_active', 'is_banned', 'ban_reason', 'banned_at', 'role'])
+
+            # Clean up pending seller application logs for this seller's emails
+            for em in filter(None, [contact_email, user_email]):
+                AuditLog.objects.filter(
+                    action__in=['SELLER_AUTHORIZATION_REQUESTED', 'SELLER_AUTHORIZATION_APPROVED', 'SELLER_AUTHORIZATION_TOGGLED'],
+                    details__email__iexact=em
+                ).delete()
+
+            AuditLog.objects.create(
+                user=request.user,
+                action='ADMIN_SELLER_DELETED',
+                target_model='ManufacturerProfile',
+                target_id=str(mfg_id),
+                details={'business_name': business_name, 'contact_email': contact_email, 'deletion_mode': 'soft_archive'},
+                ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
             )
-        except Exception as mail_exc:
-            logger.warning("Could not notify deleted seller %s: %s", business_name, mail_exc)
 
-        mfg.delete()
-        if user and not user.is_staff:
-            user.can_sell = False
-            if user.role == User.Role.MANUFACTURER:
-                user.role = User.Role.CUSTOMER
-            user.save(update_fields=['can_sell', 'role'])
-        AuditLog.objects.create(
-            user=request.user,
-            action='ADMIN_SELLER_DELETED',
-            target_model='ManufacturerProfile',
-            target_id=str(mfg_id),
-            details={'business_name': business_name, 'contact_email': contact_email},
-            ip_address=(request.META.get('HTTP_X_FORWARDED_FOR') or request.META.get('REMOTE_ADDR') or '').split(',')[0].strip(),
+        for key in (
+            'admin_metrics_summary',
+            'brands_list_0',
+            'brands_list_1',
+            'products_featured',
+            'products_deals',
+            'products_bestsellers:all',
+            'free_delivery_sets_v1',
+        ):
+            cache.delete(key)
+
+        return Response(
+            {'detail': f"Seller '{business_name}' removed successfully.", 'id': mfg_id},
+            status=status.HTTP_200_OK,
         )
-        cache.delete('admin_metrics_summary')
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class AdminProductViewSet(viewsets.ModelViewSet):

@@ -644,15 +644,12 @@ export default function AdminDashboardPage() {
         api.getAdminManufacturers().catch((err) => {
           if (checkIsAuthError(err)) throw err;
           console.warn('Manufacturers failed', err);
-          return cachedData?.manufacturers || [];
+          return null;
         }),
         api.getAdminSellerRequests().catch(() => cachedData?.sellerRequests || []),
       ]);
 
-      let parsedMfgs = extractList(mfgs);
-      if (parsedMfgs.length === 0 && (cachedData?.manufacturers?.length || 0) > 0) {
-        parsedMfgs = cachedData.manufacturers;
-      }
+      const parsedMfgs = Array.isArray(mfgs) ? extractList(mfgs) : (cachedData?.manufacturers || []);
       const parsedReqs = extractList(reqs);
 
       setMetrics(met || null);
@@ -1095,39 +1092,35 @@ export default function AdminDashboardPage() {
   const [deletingSeller, setDeletingSeller] = useState(false);
 
   const handleConfirmDeleteSeller = async () => {
-    if (!sellerToDelete) return;
+    if (!sellerToDelete || deletingSeller) return;
     setDeletingSeller(true);
     try {
-      await api.deleteAdminManufacturer(sellerToDelete.id);
-      toast.success(`Seller "${sellerToDelete.business_name}" deleted and notified.`);
+      const res = await api.deleteAdminManufacturer(sellerToDelete.id);
       const updatedMfgs = extractList(manufacturers).filter((m) => m.id !== sellerToDelete.id);
       setManufacturers(updatedMfgs);
-      try {
-        const cached = getCachedAdminData() || {};
-        setCachedAdminData({ ...cached, manufacturers: updatedMfgs });
-      } catch {}
+      const cached = readAdminCache() || {};
+      saveAdminCache({ ...cached, manufacturers: updatedMfgs });
       if (selectedSeller?.id === sellerToDelete.id) {
         setSelectedSeller(null);
       }
+      toast.success(res?.detail || `Seller "${sellerToDelete.business_name}" removed successfully.`);
       setSellerToDelete(null);
-      loadAdminData();
+      await loadAdminData();
     } catch (err) {
-      const msg = err?.message || '';
-      if (err?.status === 404 || /no manufacturerprofile matches|not found/i.test(msg)) {
+      const msg = err?.message || 'Failed to remove seller';
+      if (err?.status === 404) {
         const updatedMfgs = extractList(manufacturers).filter((m) => m.id !== sellerToDelete.id);
         setManufacturers(updatedMfgs);
-        try {
-          const cached = getCachedAdminData() || {};
-          setCachedAdminData({ ...cached, manufacturers: updatedMfgs });
-        } catch {}
+        const cached = readAdminCache() || {};
+        saveAdminCache({ ...cached, manufacturers: updatedMfgs });
         if (selectedSeller?.id === sellerToDelete.id) {
           setSelectedSeller(null);
         }
         setSellerToDelete(null);
         toast.info(`Seller "${sellerToDelete.business_name}" was already removed.`);
-        loadAdminData();
+        await loadAdminData();
       } else {
-        toast.error(msg || 'Failed to delete seller');
+        toast.error(msg);
       }
     } finally {
       setDeletingSeller(false);
@@ -7370,12 +7363,13 @@ export default function AdminDashboardPage() {
               </div>
               <div className="space-y-1">
                 <h3 className="font-serif font-bold text-lg text-stone-900">
-                  Are you sure you want to delete this seller?
+                  Are you sure you want to remove this seller?
                 </h3>
+                <p className="text-stone-700 font-semibold">
+                  Seller: {sellerToDelete.business_name} <span className="font-mono text-stone-500">(ID: #{sellerToDelete.id})</span>
+                </p>
                 <p className="text-stone-600 leading-relaxed">
-                  You are about to permanently delete <strong>{sellerToDelete.business_name}</strong>
-                  {sellerToDelete.contact_email ? ` (${sellerToDelete.contact_email})` : ''}.
-                  This will remove their seller profile, storefront listing, and products. Historical order records will be preserved. This action cannot be undone.
+                  Removing this seller will archive their seller profile, deactivate their storefront and product listings, and revoke seller login access. Historical orders, earnings, and financial records will be preserved.
                 </p>
               </div>
             </div>

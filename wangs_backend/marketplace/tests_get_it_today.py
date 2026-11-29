@@ -216,14 +216,53 @@ class GetItTodayAndFreeDeliveryTests(TestCase):
         self.seller.contact_email = 'deleted_notify@gmail.com'
         self.seller.save(update_fields=['contact_email'])
         order = self._create_same_day_order()
+
+        # Non-admin cannot delete a seller
+        self.client.force_authenticate(user=self.customer_user)
+        unauth_resp = self.client.delete(f'/api/admin/manufacturers/{self.seller.id}/')
+        self.assertEqual(unauth_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin soft-deletes seller
         self.client.force_authenticate(user=self.admin_user)
         with patch('marketplace.resend_service.dispatch_email', return_value=(True, {'ok': True})) as mock_del_mail:
             resp = self.client.delete(f'/api/admin/manufacturers/{self.seller.id}/')
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertFalse(ManufacturerProfile.objects.filter(id=self.seller.id).exists())
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+
+        # Soft-delete DB state & product deactivation & historical order preservation
+        self.seller.refresh_from_db()
+        self.assertTrue(self.seller.is_deleted)
+        self.assertIsNotNone(self.seller.deleted_at)
+        self.assertEqual(self.seller.deleted_by_id, self.admin_user.id)
+        self.product.refresh_from_db()
+        self.assertFalse(self.product.is_active)
         self.seller_user.refresh_from_db()
         self.assertFalse(self.seller_user.can_sell)
+        self.assertFalse(self.seller_user.is_active)
         self.assertTrue(Order.objects.filter(id=order.id).exists())
+        self.assertEqual(order.items.first().manufacturer_id, self.seller.id)
+
+        # Excluded from All Statuses, individual status filters, search, public brands, products, and metrics
+        for qs in ('', '?status=APPROVED', '?status=PENDING', '?status=REJECTED', '?status=SUSPENDED', '?search=Kohima'):
+            list_resp = self.client.get(f'/api/admin/manufacturers/{qs}')
+            self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+            self.assertFalse(any(m['id'] == self.seller.id for m in list_resp.data))
+
+        brands_resp = self.client.get('/api/brands/')
+        self.assertFalse(any(b['id'] == self.seller.id for b in brands_resp.data))
+        prods_resp = self.client.get('/api/products/')
+        self.assertEqual(len(prods_resp.data.get('results', prods_resp.data)), 0)
+
+        # Second delete returns 404
+        resp_again = self.client.delete(f'/api/admin/manufacturers/{self.seller.id}/')
+        self.assertEqual(resp_again.status_code, status.HTTP_404_NOT_FOUND)
+
+        # Deleted seller cannot log in
+        self.client.logout()
+        login_resp = self.client.post('/api/auth/login/', {'username': 'seller_git', 'password': 'pass1234'}, format='json')
+        self.assertEqual(login_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Audit log & removal email verified
+        self.client.force_authenticate(user=self.admin_user)
         logs = self.client.get('/api/admin/audit-logs/?role=ADMIN')
         self.assertTrue(any(l['action'] == 'ADMIN_SELLER_DELETED' for l in logs.data))
         sent_to = {call.args[0] for call in mock_del_mail.call_args_list}
