@@ -2829,6 +2829,12 @@ class AdminManufacturerViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminUserRole]
     pagination_class = None
 
+    def finalize_response(self, request, response, *args, **kwargs):
+        resp = super().finalize_response(request, response, *args, **kwargs)
+        resp['Cache-Control'] = 'private, no-store, no-cache, must-revalidate, max-age=0'
+        resp['Pragma'] = 'no-cache'
+        return resp
+
     @action(detail=True, methods=['post'])
     def update_status(self, request, pk=None):
         mfg = self.get_object()

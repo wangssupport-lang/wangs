@@ -114,6 +114,9 @@ async function _executeApiRequest(endpoint, options = {}) {
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   const fetchSignal = options.signal || controller.signal;
   const { timeout, ...fetchOptions } = options;
+  if (endpoint.startsWith('/admin/') && !fetchOptions.cache) {
+    fetchOptions.cache = 'no-store';
+  }
 
   try {
     response = await fetch(primaryUrl, {
