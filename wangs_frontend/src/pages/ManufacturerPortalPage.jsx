@@ -145,7 +145,7 @@ function SellerSalesChart({ orders = [], range = '30D', totalSalesFallback = 0 }
 }
 
 export default function ManufacturerPortalPage() {
-  const { user, isManufacturer, isAuthorizedToSell, login, loginWithOtp, loading: authLoading, platformSettings } = useAuth();
+  const { user, isManufacturer, isAuthorizedToSell, login, loginWithOtp, logout, loading: authLoading, platformSettings } = useAuth();
   const minProductPrice = parseFloat(platformSettings?.minimum_product_price || 101);
   const navigate = useNavigate();
   const toast = useToast();
@@ -828,7 +828,7 @@ export default function ManufacturerPortalPage() {
             <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
               Your seller account has been approved by the Wangs Administrator. Click below to complete your brand setup so your products can go live immediately.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 to="/manufacturer/register"
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-forest-900 hover:bg-forest-950 text-white rounded-xl text-xs font-bold shadow transition-all"
@@ -836,6 +836,16 @@ export default function ManufacturerPortalPage() {
                 <span>Set Up Brand & Start Selling</span>
                 <ArrowRight size={14} />
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  navigate('/manufacturer/login');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Sign In with Seller Account
+              </button>
             </div>
           </div>
         ) : (
@@ -849,7 +859,7 @@ export default function ManufacturerPortalPage() {
             <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
               Wangs operates a curated marketplace. To protect food safety and consumer trust, seller accounts require administrator authorization.
             </p>
-            <div className="pt-2">
+            <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
               <Link
                 to="/manufacturer/register"
                 className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-forest-900 hover:bg-forest-950 text-white rounded-xl text-xs font-bold shadow transition-all"
@@ -857,6 +867,16 @@ export default function ManufacturerPortalPage() {
                 <span>Apply for Seller Authorization</span>
                 <ArrowRight size={14} />
               </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  navigate('/manufacturer/login');
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+              >
+                Sign In with Seller Account
+              </button>
             </div>
           </div>
         )}
