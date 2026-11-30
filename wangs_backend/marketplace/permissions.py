@@ -14,15 +14,20 @@ class IsAdminUserRole(permissions.BasePermission):
 
 class IsManufacturerUser(permissions.BasePermission):
     """
-    Allows access to authenticated manufacturers.
+    Allows access to authenticated manufacturers (or authorized admins/sellers with an active ManufacturerProfile).
     """
     def has_permission(self, request, view):
-        if not (request.user and request.user.is_authenticated and request.user.role == 'MANUFACTURER'):
+        if not (request.user and request.user.is_authenticated):
             return False
         profile = getattr(request.user, 'manufacturer_profile', None)
         if profile is not None and getattr(profile, 'is_deleted', False):
             return False
-        return True
+        if request.user.role == 'MANUFACTURER':
+            return True
+        return bool(
+            profile is not None
+            and (getattr(request.user, 'can_sell', False) or request.user.role == 'ADMIN' or request.user.is_superuser)
+        )
 
 
 class IsApprovedManufacturer(permissions.BasePermission):
@@ -30,10 +35,17 @@ class IsApprovedManufacturer(permissions.BasePermission):
     Allows access only to approved manufacturers.
     """
     def has_permission(self, request, view):
-        if not (request.user and request.user.is_authenticated and request.user.role == 'MANUFACTURER'):
+        if not (request.user and request.user.is_authenticated):
             return False
         profile = getattr(request.user, 'manufacturer_profile', None)
-        return bool(profile and profile.status == 'APPROVED')
+        if not profile or getattr(profile, 'is_deleted', False) or profile.status != 'APPROVED':
+            return False
+        return bool(
+            request.user.role == 'MANUFACTURER'
+            or getattr(request.user, 'can_sell', False)
+            or request.user.role == 'ADMIN'
+            or request.user.is_superuser
+        )
 
 
 class IsApprovedCourierUser(permissions.BasePermission):
