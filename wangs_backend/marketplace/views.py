@@ -2307,32 +2307,40 @@ class ManufacturerRegisterView(views.APIView):
                 profile.is_verified_producer = True
                 profile.save(update_fields=['status', 'is_verified_producer'])
 
-            # Notify wangssupport@gmail.com about the new seller registration, and acknowledge the applicant
-            try:
-                from .resend_service import send_admin_new_seller_registration_email, send_seller_application_received_email
-                applicant_email = profile.contact_email or (profile.user.email if profile.user else '')
-                send_admin_new_seller_registration_email({
-                    'email': applicant_email,
-                    'business_name': profile.business_name,
-                    'location_district': profile.location_district,
-                    'fssai_number': profile.fssai_license_number,
-                    'phone': profile.contact_phone,
-                    'message': profile.brand_story,
-                    'type': 'Full Seller Application'
-                })
-                if applicant_email:
-                    send_seller_application_received_email(
-                        to_email=applicant_email,
-                        business_name=profile.business_name,
-                        applicant_data={
-                            'location_district': profile.location_district,
-                            'fssai_number': profile.fssai_license_number,
-                            'phone': profile.contact_phone,
-                        },
-                        request=request
-                    )
-            except Exception as exc:
-                logger.warning("Failed to dispatch notifications for seller registration: %s", exc)
+            # Notify wangssupport@gmail.com and acknowledge the applicant in a background thread
+            # so SMTP/relay latency never blocks or times out the HTTP response.
+            applicant_email = profile.contact_email or (profile.user.email if profile.user else '')
+            admin_payload = {
+                'email': applicant_email,
+                'business_name': profile.business_name,
+                'location_district': profile.location_district,
+                'fssai_number': profile.fssai_license_number,
+                'phone': profile.contact_phone,
+                'message': profile.brand_story,
+                'type': 'Full Seller Application',
+            }
+            applicant_data = {
+                'location_district': profile.location_district,
+                'fssai_number': profile.fssai_license_number,
+                'phone': profile.contact_phone,
+            }
+            business_name = profile.business_name
+
+            def _dispatch_seller_reg_emails():
+                try:
+                    from .resend_service import send_admin_new_seller_registration_email, send_seller_application_received_email
+                    send_admin_new_seller_registration_email(admin_payload)
+                    if applicant_email:
+                        send_seller_application_received_email(
+                            to_email=applicant_email,
+                            business_name=business_name,
+                            applicant_data=applicant_data,
+                        )
+                except Exception as exc:
+                    logger.warning("Failed to dispatch notifications for seller registration: %s", exc)
+
+            import threading
+            threading.Thread(target=_dispatch_seller_reg_emails, daemon=True).start()
 
             refresh = RefreshToken.for_user(profile.user)
             return Response({
