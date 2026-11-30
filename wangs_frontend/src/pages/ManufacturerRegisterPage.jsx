@@ -1692,6 +1692,19 @@ export default function ManufacturerRegisterPage() {
                 )}
               </div>
 
+              <div>
+                <label className="block text-stone-700 font-medium mb-1">Contact Phone Number *</label>
+                <input
+                  type="tel"
+                  required
+                  name="contact_phone"
+                  value={formData.contact_phone}
+                  onChange={handleChange}
+                  placeholder="+91 98765 43210"
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl focus:outline-none focus:ring-1 focus:ring-[#9b4100] text-stone-900"
+                />
+              </div>
+
               {/* Password & Confirm */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
