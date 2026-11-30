@@ -542,7 +542,7 @@ export default function ManufacturerPortalPage() {
       toast.error('Please enter a product title.');
       return;
     }
-    if (!newProd.category) {
+    if (!newProd.category_id) {
       toast.error('Please select a product category.');
       return;
     }
@@ -551,7 +551,7 @@ export default function ManufacturerPortalPage() {
       toast.error(`Selling price must be at least ₹${minProductPrice}.`);
       return;
     }
-    if (newProd.stock === '' || newProd.stock === null || isNaN(parseInt(newProd.stock, 10)) || parseInt(newProd.stock, 10) < 0) {
+    if (newProd.stock_quantity === '' || newProd.stock_quantity === null || isNaN(parseInt(newProd.stock_quantity, 10)) || parseInt(newProd.stock_quantity, 10) < 0) {
       toast.error('Please enter a valid stock quantity.');
       return;
     }
