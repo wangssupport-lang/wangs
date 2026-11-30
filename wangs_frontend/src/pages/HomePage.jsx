@@ -90,6 +90,7 @@ export default function HomePage() {
     } catch {}
     return [];
   });
+  const [categories, setCategories] = useState([]);
   const [activeBannerIndex, setActiveBannerIndex] = useState(0);
   const [isBannerVideoMuted, setIsBannerVideoMuted] = useState(true);
   const [isBannerVideoPaused, setIsBannerVideoPaused] = useState(false);
@@ -437,24 +438,27 @@ export default function HomePage() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [bestData, prodData, bannerData, dealData, brandsData, reviewsData] = await Promise.all([
+        const [bestData, prodData, bannerData, dealData, brandsData, reviewsData, categoriesData] = await Promise.all([
           api.getBestsellerProducts().catch(() => []),
           api.getProducts({ page_size: 24 }).catch(() => []),
           api.getHeroBanners().catch(() => []),
           api.getDealProducts().catch(() => []),
           api.getBrands().catch(() => []),
           api.getCommunityReviews(18).catch(() => null),
+          api.getCategories().catch(() => []),
         ]);
         const best = bestData?.results || bestData || [];
         const prods = prodData?.results || prodData || [];
         const banners = bannerData?.results || bannerData || [];
         const deals = dealData?.results || dealData || [];
         const brands = Array.isArray(brandsData) ? brandsData : (brandsData?.results || []);
+        const cats = Array.isArray(categoriesData) ? categoriesData : (categoriesData?.results || []);
 
         setBestsellers(best.length > 0 ? best : prods);
         setAllProducts(prods);
         setHeroBanners(Array.isArray(banners) ? banners : []);
         setDealProducts(Array.isArray(deals) ? deals : []);
+        setCategories(Array.isArray(cats) ? cats : []);
 
         if (reviewsData?.results && Array.isArray(reviewsData.results) && reviewsData.results.length > 0) {
           setCommunityReviews(reviewsData.results);
@@ -805,10 +809,14 @@ export default function HomePage() {
                     : rawSafeVideo;
                   const safeBgColor = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(banner.bg_color || '') ? banner.bg_color : '#9b4100';
                   let safeCtaLink = (banner.cta_link && banner.cta_link.startsWith('/') && !banner.cta_link.startsWith('//')) ? banner.cta_link : '/products';
-                  if (safeCtaLink.includes('category=') && categories.length > 0) {
+                  if (safeCtaLink.includes('category=') && Array.isArray(categories) && categories.length > 0) {
                     const catMatch = safeCtaLink.match(/[?&]category=([^&]+)/);
-                    if (catMatch && !categories.some((c) => c.slug === decodeURIComponent(catMatch[1]))) {
-                      safeCtaLink = '/products';
+                    if (catMatch) {
+                      let targetSlug = catMatch[1];
+                      try { targetSlug = decodeURIComponent(targetSlug); } catch {}
+                      if (!categories.some((c) => c.slug === targetSlug)) {
+                        safeCtaLink = '/products';
+                      }
                     }
                   }
                   const videoPoster = bgImg || (rawSafeVideo && !isBgVideoGif && rawSafeVideo.includes('res.cloudinary.com')
