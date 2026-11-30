@@ -1758,7 +1758,7 @@ export default function ManufacturerPortalPage() {
                       <th className="p-3.5">Product Recipe</th>
                       <th className="p-3.5">Category</th>
                       <th className="p-3.5">Customer Price</th>
-                      <th className="p-3.5">Pricing Formula (Base + Comm + Courier)</th>
+                      <th className="p-3.5">Pricing Formula (Base + Comm)</th>
                       <th className="p-3.5">Inventory Stock</th>
                       <th className="p-3.5">Status</th>
                       <th className="p-3.5 text-right">Actions</th>
@@ -3228,12 +3228,12 @@ export default function ManufacturerPortalPage() {
                         <div>
                           <h4 className="font-serif font-bold text-stone-900 text-sm">Product Pricing & Delivery Integration</h4>
                           <p className="text-[11px] text-stone-600">
-                            Customers receive 100% Free Delivery. Enter your desired payout and courier charges to calculate the original store price.
+                            Enter your desired bank payout (or store price) and separate checkout courier charge.
                           </p>
                         </div>
                       </div>
-                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 self-start sm:self-auto shrink-0">
-                        100% Free Customer Delivery
+                      <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 border border-blue-300 self-start sm:self-auto shrink-0">
+                        {getEffectiveDeliveryFee(newProd.delivery_charge) === 0 ? 'Free Delivery' : `₹${getEffectiveDeliveryFee(newProd.delivery_charge)} Checkout Delivery`}
                       </span>
                     </div>
 
@@ -3334,11 +3334,6 @@ export default function ManufacturerPortalPage() {
                           <span className="font-bold text-forest-900 text-sm">₹{parseFloat(newProd.base_price || 0).toFixed(0)}</span>
                         </div>
                         <span className="font-black text-stone-400 text-sm">+</span>
-                        <div className="flex-1 min-w-[70px] bg-blue-50 py-1.5 px-2 rounded-lg border border-blue-200">
-                          <span className="block text-[10px] text-blue-700 font-medium">Courier Cost</span>
-                          <span className="font-bold text-blue-900 text-sm">₹{getEffectiveDeliveryFee(newProd.delivery_charge)}</span>
-                        </div>
-                        <span className="font-black text-stone-400 text-sm">+</span>
                         <div className="flex-1 min-w-[70px] bg-amber-50/70 py-1.5 px-2 rounded-lg border border-amber-200">
                           <span className="block text-[10px] text-amber-800 font-medium">Fee ({commissionRate}%)</span>
                           <span className="font-bold text-amber-900 text-sm">
@@ -3350,9 +3345,13 @@ export default function ManufacturerPortalPage() {
                           <span className="block text-[10px] text-amber-300 font-bold">Store Price</span>
                           <span className="font-black text-sm">₹{parseFloat(newProd.price || 0).toFixed(0)}</span>
                         </div>
+                        <div className="flex-1 min-w-[85px] bg-blue-50 py-1.5 px-2 rounded-lg border border-blue-200">
+                          <span className="block text-[10px] text-blue-700 font-medium">Checkout Delivery</span>
+                          <span className="font-bold text-blue-900 text-sm">₹{getEffectiveDeliveryFee(newProd.delivery_charge)}</span>
+                        </div>
                       </div>
                       <div className="mt-2 text-center text-[10.5px] text-stone-500 font-medium">
-                        Formula: <span className="font-bold text-forest-900">Base ₹{parseFloat(newProd.base_price || 0).toFixed(0)}</span> + <span className="font-bold text-amber-800">Fee ₹{Math.max(0, Math.round(((parseFloat(newProd.base_price) || 0) * commissionRate) / 100))}</span> = <span className="font-bold text-forest-950">Product Price ₹{parseFloat(newProd.price || 0).toFixed(0)}</span> · Delivery (₹{getEffectiveDeliveryFee(newProd.delivery_charge)}) calculated separately
+                        Formula: <span className="font-bold text-forest-900">Base ₹{parseFloat(newProd.base_price || 0).toFixed(0)}</span> + <span className="font-bold text-amber-800">Fee ₹{Math.max(0, Math.round(((parseFloat(newProd.base_price) || 0) * commissionRate) / 100))}</span> = <span className="font-bold text-forest-950">Store Price ₹{parseFloat(newProd.price || 0).toFixed(0)}</span> · Delivery (₹{getEffectiveDeliveryFee(newProd.delivery_charge)}) added at checkout
                       </div>
                     </div>
                   </div>
