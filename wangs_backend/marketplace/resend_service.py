@@ -20,7 +20,10 @@ def send_smtp_email(to_email: str, subject: str, html_content: str):
 
     if (
         os.getenv('WANGS_ALLOW_INTERNAL_DOMAIN_EMAIL', '').lower() != 'true'
-        and to_email.endswith(('@wangs.in', '@example.com', '@test.com'))
+        and (
+            to_email.endswith(('@wangs.in', '@deleted.wangs.in', '@liachuka.in', '@dzukocraft.in', '@example.com', '@test.com'))
+            or to_email == 'hello@highlandharvest.com'
+        )
     ):
         logger.info("Skipping email dispatch to non-routable/placeholder address %s", to_email)
         return False, {"skipped": True, "error": f"Skipped placeholder domain address: {to_email}"}
@@ -104,7 +107,10 @@ def send_resend_email(to_email: str, subject: str, html_content: str):
 
     if (
         os.getenv('WANGS_ALLOW_INTERNAL_DOMAIN_EMAIL', '').lower() != 'true'
-        and to_email.endswith(('@wangs.in', '@example.com', '@test.com'))
+        and (
+            to_email.endswith(('@wangs.in', '@deleted.wangs.in', '@liachuka.in', '@dzukocraft.in', '@example.com', '@test.com'))
+            or to_email == 'hello@highlandharvest.com'
+        )
     ):
         logger.info("Skipping email dispatch to non-routable/placeholder address %s", to_email)
         return False, {"skipped": True, "error": f"Skipped placeholder domain address: {to_email}"}
@@ -177,7 +183,10 @@ def dispatch_email(to_email: str, subject: str, html_content: str):
 
     if (
         os.getenv('WANGS_ALLOW_INTERNAL_DOMAIN_EMAIL', '').lower() != 'true'
-        and to_email.endswith(('@wangs.in', '@example.com', '@test.com'))
+        and (
+            to_email.endswith(('@wangs.in', '@deleted.wangs.in', '@liachuka.in', '@dzukocraft.in', '@example.com', '@test.com'))
+            or to_email == 'hello@highlandharvest.com'
+        )
     ):
         logger.info("Skipping email dispatch to non-routable/placeholder address %s", to_email)
         return False, {"skipped": True, "error": f"Skipped placeholder domain address: {to_email}"}
