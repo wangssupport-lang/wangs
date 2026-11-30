@@ -558,7 +558,13 @@ export default function ManufacturerRegisterPage() {
 
     setLoading(true);
     try {
-      const res = await api.registerManufacturer(formData);
+      const payload = {
+        ...formData,
+        email: (formData.email || formData.contact_email || '').trim().toLowerCase(),
+        contact_email: (formData.contact_email || formData.email || '').trim().toLowerCase(),
+        username: (formData.username || '').trim(),
+      };
+      const res = await api.registerManufacturer(payload);
       try {
         localStorage.setItem('wangs_is_registered_seller', 'true');
         window.dispatchEvent(new Event('wangs_seller_status_changed'));

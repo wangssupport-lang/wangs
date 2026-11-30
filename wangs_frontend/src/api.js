@@ -249,7 +249,8 @@ async function _executeApiRequest(endpoint, options = {}) {
       const firstKey = Object.keys(data)[0];
       const val = data[firstKey];
       if (Array.isArray(val) && val.length > 0) {
-        errorMsg = `${val[0]}`;
+        const label = firstKey && firstKey !== 'non_field_errors' ? `${firstKey.replace(/_/g, ' ')}: ` : '';
+        errorMsg = `${label}${val[0]}`;
       } else if (typeof val === 'string') {
         errorMsg = val;
       } else {
