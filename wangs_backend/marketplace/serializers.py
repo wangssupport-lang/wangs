@@ -796,6 +796,20 @@ class ManufacturerApplicationSerializer(serializers.ModelSerializer):
             'bank_passbook_image'
         ]
 
+    def validate_username(self, value):
+        cleaned = str(value).strip()
+        existing_user = self.context.get('existing_user')
+        if not existing_user and User.objects.filter(username__iexact=cleaned).exists():
+            raise serializers.ValidationError('This username is already taken. Please choose another.')
+        return cleaned
+
+    def validate_email(self, value):
+        cleaned = str(value).strip().lower()
+        existing_user = self.context.get('existing_user')
+        if not existing_user and User.objects.filter(email__iexact=cleaned).exists():
+            raise serializers.ValidationError('An account with this email already exists.')
+        return cleaned
+
     def validate_fssai_license_number(self, value):
         cleaned = str(value).strip()
         if not cleaned:
@@ -805,24 +819,57 @@ class ManufacturerApplicationSerializer(serializers.ModelSerializer):
         return cleaned
 
     def create(self, validated_data):
-        username = validated_data.pop('username')
-        email = validated_data.pop('email')
+        username = validated_data.pop('username').strip()
+        email = validated_data.pop('email').strip().lower()
         password = validated_data.pop('password')
-        full_name = validated_data.pop('full_name')
+        full_name = validated_data.pop('full_name').strip()
 
         first_name, *last_name = full_name.split(' ', 1)
         last_name = last_name[0] if last_name else ''
 
-        user = User.objects.create(
-            username=username,
-            email=email,
-            first_name=first_name,
-            last_name=last_name,
-            role=User.Role.MANUFACTURER,
-            phone_number=validated_data.get('contact_phone', '')
-        )
-        user.set_password(password)
-        user.save()
+        existing_user = self.context.get('existing_user')
+        if existing_user is not None:
+            user = existing_user
+            update_fields = []
+            if first_name and not user.first_name:
+                user.first_name = first_name
+                update_fields.append('first_name')
+            if last_name and not user.last_name:
+                user.last_name = last_name
+                update_fields.append('last_name')
+            if validated_data.get('contact_phone') and not user.phone_number:
+                user.phone_number = validated_data.get('contact_phone', '')
+                update_fields.append('phone_number')
+            if user.role == User.Role.CUSTOMER:
+                user.role = User.Role.MANUFACTURER
+                update_fields.append('role')
+            if update_fields:
+                user.save(update_fields=update_fields)
+        else:
+            user = User.objects.create(
+                username=username,
+                email=email,
+                first_name=first_name,
+                last_name=last_name,
+                role=User.Role.MANUFACTURER,
+                phone_number=validated_data.get('contact_phone', '')
+            )
+            user.set_password(password)
+            user.save()
+
+        existing_profile = ManufacturerProfile.objects.filter(user=user).first()
+        if existing_profile is not None:
+            if not existing_profile.is_deleted:
+                raise serializers.ValidationError({
+                    'detail': 'A seller profile already exists for this account. Please sign in to the Seller Portal.'
+                })
+            for attr, val in validated_data.items():
+                setattr(existing_profile, attr, val)
+            existing_profile.is_deleted = False
+            existing_profile.deleted_at = None
+            existing_profile.status = ManufacturerProfile.Status.PENDING
+            existing_profile.save()
+            return existing_profile
 
         slug = slugify(validated_data['business_name'])
         count = 1

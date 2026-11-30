@@ -2297,7 +2297,7 @@ class ManufacturerRegisterView(views.APIView):
                 'requires_authorization': True
             }, status=status.HTTP_403_FORBIDDEN)
 
-        serializer = ManufacturerApplicationSerializer(data=request.data, context={'request': request})
+        serializer = ManufacturerApplicationSerializer(data=request.data, context={'request': request, 'existing_user': user})
         if serializer.is_valid():
             profile = serializer.save()
 
