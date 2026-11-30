@@ -1165,9 +1165,6 @@ export default function HomePage() {
                 <Link to="/get-it-today" className="hero-dc-btn hero-dc-btn-s">
                   Get It Today
                 </Link>
-                <Link to="/brands" className="hero-dc-btn hero-dc-btn-s">
-                  Meet the makers
-                </Link>
               </div>
 
               <div
