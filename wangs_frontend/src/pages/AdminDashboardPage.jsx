@@ -1037,7 +1037,17 @@ export default function AdminDashboardPage() {
       const res = await api.updateAdminUserRole(userId, newRole);
       toast.success(res.message || 'User role updated');
       setUsersList((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
+        prev.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                role: newRole,
+                can_sell: res.can_sell ?? (newRole === 'MANUFACTURER' ? true : newRole === 'CUSTOMER' ? false : u.can_sell),
+                is_authorized_to_sell:
+                  res.is_authorized_to_sell ?? (newRole === 'MANUFACTURER' || newRole === 'ADMIN' ? true : false),
+              }
+            : u
+        )
       );
     } catch (err) {
       toast.error(err.message || 'Failed to update user role');
@@ -5685,12 +5695,12 @@ export default function AdminDashboardPage() {
                             type="button"
                             onClick={() => handleToggleUserCanSell(u.id)}
                             className={`px-3 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer shadow-2xs ${
-                              u.can_sell || u.is_authorized_to_sell
+                              u.can_sell || u.is_authorized_to_sell || u.role === 'MANUFACTURER'
                                 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 hover:bg-emerald-200'
                                 : 'bg-stone-100 text-stone-600 border border-stone-300 hover:bg-stone-200'
                             }`}
                           >
-                            {u.can_sell || u.is_authorized_to_sell ? 'Authorized Seller' : 'Customer Only'}
+                            {u.can_sell || u.is_authorized_to_sell || u.role === 'MANUFACTURER' ? 'Authorized Seller' : 'Customer Only'}
                           </button>
                         </div>
                       </td>

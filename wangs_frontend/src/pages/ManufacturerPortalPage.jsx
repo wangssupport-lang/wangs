@@ -342,6 +342,12 @@ export default function ManufacturerPortalPage() {
         setProfile(profData);
         setLoading(false);
         return profData;
+      }).catch((profErr) => {
+        if (profErr?.status === 404) {
+          setProfile(null);
+          try { sessionStorage.removeItem('wangs_seller_portal_v1'); } catch {}
+        }
+        throw profErr;
       });
 
       const [profData, prodsData, catsData, ordsData, finData, earningsData, reviewsData] = await Promise.all([

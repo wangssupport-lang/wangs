@@ -2387,7 +2387,9 @@ class ManufacturerProductViewSet(viewsets.ModelViewSet):
         return ProductSerializer
 
     def get_queryset(self):
-        profile = get_object_or_404(ManufacturerProfile, user=self.request.user)
+        profile = ManufacturerProfile.objects.filter(user=self.request.user, is_deleted=False).first()
+        if not profile:
+            return Product.objects.none()
         prefetch_fields = ('reviews',) if self.action == 'list' else ('images', 'reviews')
         return (
             Product.objects.filter(manufacturer=profile)
@@ -2426,7 +2428,11 @@ class ManufacturerProductViewSet(viewsets.ModelViewSet):
                 )
 
     def perform_create(self, serializer):
-        profile = get_object_or_404(ManufacturerProfile, user=self.request.user)
+        profile = ManufacturerProfile.objects.filter(user=self.request.user, is_deleted=False).first()
+        if not profile:
+            raise serializers.ValidationError({
+                'detail': 'No active ManufacturerProfile found for your account. Please complete your Seller Brand Setup before publishing products.'
+            })
         title = serializer.validated_data['title']
         slug = slugify(title)
         count = 1
@@ -3417,6 +3423,7 @@ class AdminUserViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet):
             'id': target_user.id,
             'username': target_user.username,
             'can_sell': target_user.can_sell,
+            'is_authorized_to_sell': target_user.is_authorized_to_sell(),
             'email_sent': email_sent,
             'message': msg
         })
@@ -3430,19 +3437,28 @@ class AdminUserViewSet(mixins.DestroyModelMixin, viewsets.ReadOnlyModelViewSet):
 
         old_role = target_user.role
         target_user.role = new_role
-        target_user.save(update_fields=['role'])
+        update_fields = ['role']
+        if new_role == User.Role.MANUFACTURER:
+            target_user.can_sell = True
+            update_fields.append('can_sell')
+        elif new_role == User.Role.CUSTOMER:
+            target_user.can_sell = False
+            update_fields.append('can_sell')
+        target_user.save(update_fields=update_fields)
 
         AuditLog.objects.create(
             user=request.user,
             action='USER_ROLE_UPDATED',
             target_model='User',
             target_id=str(target_user.id),
-            details={'username': target_user.username, 'old_role': old_role, 'new_role': new_role}
+            details={'username': target_user.username, 'old_role': old_role, 'new_role': new_role, 'can_sell': target_user.can_sell}
         )
         return Response({
             'id': target_user.id,
             'username': target_user.username,
             'role': target_user.role,
+            'can_sell': target_user.can_sell,
+            'is_authorized_to_sell': target_user.is_authorized_to_sell(),
             'message': f"Role updated from {old_role} to {new_role} for {target_user.username}."
         })
 

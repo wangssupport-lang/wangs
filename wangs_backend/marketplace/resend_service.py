@@ -198,6 +198,16 @@ def dispatch_email(to_email: str, subject: str, html_content: str):
     except Exception:
         pass
 
+    # 0. Prefer Resend HTTPS API first when a verified custom domain is configured
+    #    (avoids Gmail 550 5.4.5 daily quota limits and Render outbound SMTP port blocks)
+    resend_key = (os.getenv('RESEND_API_KEY') or getattr(settings, 'RESEND_API_KEY', '')).strip()
+    resend_from = (os.getenv('RESEND_FROM_EMAIL') or getattr(settings, 'RESEND_FROM_EMAIL', 'onboarding@resend.dev')).strip()
+    if resend_key and resend_from and 'onboarding@resend.dev' not in resend_from.lower():
+        sent, info = send_resend_email(to_email, subject, html_content)
+        if sent:
+            return True, info
+        logger.warning("Resend custom-domain delivery failed for %s (%s); trying fallback providers.", to_email, info.get('error'))
+
     # 1. Attempt Vercel HTTPS Mail Relay (bypasses Render cloud SMTP firewall over port 443 HTTPS)
     relay_url = (os.getenv('MAIL_RELAY_URL') or 'https://wangs.in/api/mail-relay').strip()
     relay_secret = (os.getenv('MAIL_RELAY_SECRET') or 'wangs-internal-mail-secret-key-2026').strip()
@@ -375,15 +385,18 @@ def get_site_url(request=None) -> str:
 
 
 def get_seller_recipient_emails(manufacturer_profile=None, user=None):
-    """Returns deduplicated list of all configured seller email accounts."""
+    """Returns deduplicated list of all configured seller email accounts for non-deleted sellers."""
     if manufacturer_profile is not None:
+        if getattr(manufacturer_profile, 'is_deleted', False):
+            return []
+        owner = getattr(manufacturer_profile, 'user', None)
         if hasattr(manufacturer_profile, 'get_notification_emails'):
             emails = manufacturer_profile.get_notification_emails()
             if emails:
                 return emails
         candidates = [getattr(manufacturer_profile, 'contact_email', '')]
-        if getattr(manufacturer_profile, 'user', None):
-            candidates.append(manufacturer_profile.user.email)
+        if owner is not None:
+            candidates.append(owner.email)
         return [e.strip().lower() for e in candidates if e and '@' in e]
     if user is not None:
         mfg = getattr(user, 'manufacturer_profile', None)
@@ -1610,6 +1623,17 @@ def send_order_notifications_to_manufacturers(order, request=None, site_url: str
             results[profile.business_name] = {'sent': True, 'skipped': 'Already sent'}
             continue
 
+        if getattr(profile, 'is_deleted', False) or getattr(profile, 'status', '') != 'APPROVED' or (
+            profile.user and (not getattr(profile.user, 'is_active', True) or getattr(profile.user, 'is_banned', False))
+        ):
+            logger.info(
+                "Skipping order notification for inactive/deleted manufacturer '%s' (order=%s)",
+                profile.business_name,
+                order.order_number,
+            )
+            results[profile.business_name] = {'sent': False, 'skipped': 'Deleted or inactive vendor'}
+            continue
+
         try:
             sent, info = send_manufacturer_order_notification(
                 order=order,
@@ -1634,9 +1658,37 @@ def send_order_notifications_to_manufacturers(order, request=None, site_url: str
                         'recipient_email': profile.contact_email or (profile.user.email if profile.user else '')
                     }
                 )
+            elif not info.get('skipped'):
+                AuditLog.objects.create(
+                    user=profile.user,
+                    action='MANUFACTURER_ORDER_EMAIL_FAILED',
+                    target_model='Order',
+                    target_id=audit_key,
+                    details={
+                        'order_number': order.order_number,
+                        'manufacturer_id': profile.id,
+                        'business_name': profile.business_name,
+                        'error': info.get('error', 'Delivery failed'),
+                    }
+                )
         except Exception as exc:
             logger.exception("Failed to dispatch order notification to manufacturer %s: %s", profile.business_name, exc)
             results[profile.business_name] = {'sent': False, 'error': str(exc)}
+            try:
+                AuditLog.objects.create(
+                    user=profile.user,
+                    action='MANUFACTURER_ORDER_EMAIL_FAILED',
+                    target_model='Order',
+                    target_id=audit_key,
+                    details={
+                        'order_number': order.order_number,
+                        'manufacturer_id': profile.id,
+                        'business_name': profile.business_name,
+                        'error': str(exc),
+                    }
+                )
+            except Exception:
+                pass
 
     return results
 
