@@ -538,9 +538,29 @@ export default function ManufacturerPortalPage() {
 
   const handleCreateProduct = async (e) => {
     e.preventDefault();
+    if (!String(newProd.title || '').trim()) {
+      toast.error('Please enter a product title.');
+      return;
+    }
+    if (!newProd.category) {
+      toast.error('Please select a product category.');
+      return;
+    }
     const priceNum = parseFloat(newProd.price);
     if (isNaN(priceNum) || priceNum < minProductPrice) {
       toast.error(`Selling price must be at least ₹${minProductPrice}.`);
+      return;
+    }
+    if (newProd.stock === '' || newProd.stock === null || isNaN(parseInt(newProd.stock, 10)) || parseInt(newProd.stock, 10) < 0) {
+      toast.error('Please enter a valid stock quantity.');
+      return;
+    }
+    if (!String(newProd.ingredients || '').trim()) {
+      toast.error('Please enter the ingredients breakdown.');
+      return;
+    }
+    if (!String(newProd.description || '').trim()) {
+      toast.error('Please enter a detailed description.');
       return;
     }
     const cleanImages = (newProd.images || []).map((img) => (img || '').trim()).filter(Boolean);
@@ -3150,7 +3170,7 @@ export default function ManufacturerPortalPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateProduct} className="flex flex-col flex-1 overflow-hidden text-xs">
+            <form onSubmit={handleCreateProduct} noValidate className="flex flex-col flex-1 overflow-hidden text-xs">
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
                 <div className="grid grid-cols-2 gap-3.5">
                   <div className="col-span-2">
