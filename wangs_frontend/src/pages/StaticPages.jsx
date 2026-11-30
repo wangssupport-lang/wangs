@@ -491,7 +491,7 @@ function ComplaintSubmissionBox() {
   const [busy, setBusy] = useState(false);
   const [submittedRef, setSubmittedRef] = useState('');
 
-  const supportEmail = platformSettings?.support_email || 'Not configured yet';
+  const supportEmail = platformSettings?.support_email || 'wangssupport@gmail.com';
   const supportPhone = platformSettings?.support_phone || '';
   const supportHours = platformSettings?.support_hours || 'Mon–Sat, 9:00 AM – 6:00 PM IST';
 
@@ -573,8 +573,8 @@ function ComplaintSubmissionBox() {
 
 export function ContactPage() {
   const { platformSettings } = useAuth();
-  const supportEmail = platformSettings?.support_email || 'Configured in Admin Settings';
-  const supportPhone = platformSettings?.support_phone || 'Configured in Admin Settings';
+  const supportEmail = platformSettings?.support_email || 'wangssupport@gmail.com';
+  const supportPhone = platformSettings?.support_phone || 'Available via email support';
   const supportHours = platformSettings?.support_hours || 'Mon–Sat, 9:00 AM – 6:00 PM IST';
 
   return (

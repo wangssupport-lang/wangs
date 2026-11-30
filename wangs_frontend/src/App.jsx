@@ -183,6 +183,7 @@ function AppLayout() {
               <Route path="/order-success/:orderNumber" element={<OrderSuccessPage />} />
               <Route path="/account" element={<CustomerAccountPage />} />
               <Route path="/login" element={<AuthPage />} />
+              <Route path="/register" element={<Navigate to="/login?tab=register" replace />} />
 
               {/* Wangs Rewards - QR-Based Delivery Confirmation */}
               <Route path="/rewards" element={<RewardsScanPage />} />

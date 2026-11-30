@@ -804,7 +804,13 @@ export default function HomePage() {
                     ? rawSafeVideo.replace('/video/upload/', '/video/upload/f_mp4,vc_h264,q_auto,w_900/').replace(/\.[^./?#]+(\?.*)?$/, '.mp4')
                     : rawSafeVideo;
                   const safeBgColor = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(banner.bg_color || '') ? banner.bg_color : '#9b4100';
-                  const safeCtaLink = (banner.cta_link && banner.cta_link.startsWith('/') && !banner.cta_link.startsWith('//')) ? banner.cta_link : '/products';
+                  let safeCtaLink = (banner.cta_link && banner.cta_link.startsWith('/') && !banner.cta_link.startsWith('//')) ? banner.cta_link : '/products';
+                  if (safeCtaLink.includes('category=') && categories.length > 0) {
+                    const catMatch = safeCtaLink.match(/[?&]category=([^&]+)/);
+                    if (catMatch && !categories.some((c) => c.slug === decodeURIComponent(catMatch[1]))) {
+                      safeCtaLink = '/products';
+                    }
+                  }
                   const videoPoster = bgImg || (rawSafeVideo && !isBgVideoGif && rawSafeVideo.includes('res.cloudinary.com')
                     ? rawSafeVideo.replace(/\.[^./?#]+(\?.*)?$/, '.jpg')
                     : undefined);
@@ -885,7 +891,7 @@ export default function HomePage() {
                               </button>
                             </div>
                           </>
-                        ) : (
+                        ) : (isBgVideoGif ? bgVideo : bgImg) ? (
                           <img
                             src={isBgVideoGif ? bgVideo : bgImg}
                             alt={banner.title || 'Promotional Banner'}
@@ -895,7 +901,7 @@ export default function HomePage() {
                               e.currentTarget.src = '/images/hero/dried_beef_pickle_signature.jpg';
                             }}
                           />
-                        )}
+                        ) : null}
                       </Link>
                     );
                   }
@@ -1174,7 +1180,7 @@ export default function HomePage() {
                 alt="Open jar and bowl of handmade pickle with chillies and curry leaves"
                 width="630"
                 height="505"
-                fetchPriority="high"
+                fetchpriority="high"
                 className="hero-dc-shot pointer-events-none"
                 decoding="async"
               />
@@ -1187,7 +1193,7 @@ export default function HomePage() {
               <svg className="hero-dc-spin" viewBox="0 0 120 120" aria-hidden="true">
                 <circle cx="60" cy="60" r="58" fill="#B3321F" />
                 <path id="hero-stamp-circle" d="M60,60 m-42,0 a42,42 0 1,1 84,0 a42,42 0 1,1 -84,0" fill="none" />
-                <text fontSize="11.5" fontWeight="600" fill="#FBF6EC" letterSpacing="2.2">
+                <text fontSize="9.2" fontWeight="600" fill="#FBF6EC" letterSpacing="1.5">
                   <textPath href="#hero-stamp-circle">HANDMADE · SMALL BATCH · NAGALAND ·</textPath>
                 </text>
               </svg>

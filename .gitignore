@@ -16,5 +16,11 @@ wangs_frontend/.vite/
 
 # Environment & OS
 .env
+.env.*
 .DS_Store
 *.log
+
+# QA & Playwright Artifacts
+qa-reports/
+wangs_frontend/test-results/
+wangs_frontend/playwright-report/

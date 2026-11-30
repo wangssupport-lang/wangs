@@ -645,6 +645,7 @@ export default function AuthPage() {
                   onClick={() => setShowLoginPassword(!showLoginPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer transition-colors"
                   title={showLoginPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
                   {showLoginPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -820,6 +821,7 @@ export default function AuthPage() {
                     onClick={() => setShowRegisterPassword(!showRegisterPassword)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer transition-colors"
                     title={showRegisterPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showRegisterPassword ? 'Hide password' : 'Show password'}
                     tabIndex={-1}
                   >
                     {showRegisterPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -847,6 +849,7 @@ export default function AuthPage() {
                     onClick={() => setShowRegisterConfirmPassword(!showRegisterConfirmPassword)}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer transition-colors"
                     title={showRegisterConfirmPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showRegisterConfirmPassword ? 'Hide password' : 'Show password'}
                     tabIndex={-1}
                   >
                     {showRegisterConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}

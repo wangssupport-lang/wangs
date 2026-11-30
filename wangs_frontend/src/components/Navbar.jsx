@@ -619,17 +619,17 @@ export default function Navbar() {
           {/* ----------------------------------------------------
               DESKTOP NAVIGATION ROW (Exact Match to New Theme Spec)
               ---------------------------------------------------- */}
-          <div className="hidden md:flex h-16 sm:h-[72px] items-center justify-between gap-4">
+          <div className="hidden md:flex h-16 sm:h-[72px] items-center justify-between gap-2 lg:gap-4">
             {/* Left: Brand Logo & Wordmark */}
-            <div className="flex items-center gap-6 lg:gap-8 shrink-0">
+            <div className="flex items-center gap-3 lg:gap-8 shrink-0">
               <Link to="/" className="group flex items-center select-none shrink-0">
-                <span className="font-logo text-3xl sm:text-4xl leading-none text-[#ab331c] group-hover:opacity-90 transition-opacity tracking-normal">
+                <span className="font-logo text-2xl lg:text-4xl leading-none text-[#ab331c] group-hover:opacity-90 transition-opacity tracking-normal">
                   Wangs
                 </span>
               </Link>
 
               {/* Navigation Links: Pickles, Get It Today, Gift Boxes, Brands */}
-              <nav className="flex items-center gap-5 lg:gap-7 text-xs font-medium text-stone-800">
+              <nav className="flex items-center gap-3 lg:gap-7 text-xs font-medium text-stone-800 whitespace-nowrap">
                 <Link to="/products" className="hover:text-[#ab331c] transition-colors">
                   Pickles
                 </Link>
@@ -637,7 +637,7 @@ export default function Navbar() {
                   to="/get-it-today"
                   className="inline-flex items-center gap-1 text-[#28452e] font-semibold hover:text-[#ab331c] transition-colors"
                 >
-                  <Zap size={13} className="text-amber-600" />
+                  <Zap size={13} className="text-amber-600 shrink-0" />
                   <span>Get It Today</span>
                 </Link>
                 <Link to="/gift-boxes" className="hover:text-[#ab331c] transition-colors">
@@ -650,14 +650,14 @@ export default function Navbar() {
             </div>
 
             {/* Right: Search Input + Cart (0) Pill Button + Account */}
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 lg:gap-3 shrink-0">
               <form onSubmit={handleSearch} className="relative flex items-center">
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search pickles, brands..."
-                  className="w-44 lg:w-56 bg-white rounded-full pl-4 pr-8 py-1.5 border border-stone-300 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900 transition-all"
+                  className="w-32 lg:w-56 bg-white rounded-full pl-3 lg:pl-4 pr-7 lg:pr-8 py-1.5 border border-stone-300 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900 transition-all"
                 />
                 <button
                   type="submit"
@@ -671,7 +671,7 @@ export default function Navbar() {
               {/* Shopping Cart Pill Button - Exact Match: Cart (N) */}
               <button
                 onClick={() => setIsDrawerOpen(true)}
-                className="border border-stone-900 hover:bg-stone-900 hover:text-white text-stone-900 text-xs font-semibold px-4 py-1.5 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                className="border border-stone-900 hover:bg-stone-900 hover:text-white text-stone-900 text-xs font-semibold px-3 lg:px-4 py-1.5 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                 aria-label={`Shopping Basket with ${itemsCount} items`}
                 title="Cart"
               >
@@ -731,7 +731,7 @@ export default function Navbar() {
               ) : (
                 <Link
                   to="/login"
-                  className="text-xs font-semibold text-stone-700 hover:text-stone-900 px-2.5 py-1.5 transition-colors"
+                  className="text-xs font-semibold text-stone-700 hover:text-stone-900 px-2 lg:px-2.5 py-1.5 transition-colors whitespace-nowrap"
                 >
                   Sign In
                 </Link>

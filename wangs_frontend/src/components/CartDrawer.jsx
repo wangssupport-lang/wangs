@@ -78,7 +78,8 @@ export default function CartDrawer() {
             </div>
             <button
               onClick={() => setIsDrawerOpen(false)}
-              className="p-1.5 rounded-full text-outline hover:text-on-surface hover:bg-surface-container transition-colors"
+              aria-label="Close shopping bag"
+              className="p-1.5 rounded-full text-outline hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
             >
               <X size={20} />
             </button>
