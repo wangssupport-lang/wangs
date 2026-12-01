@@ -51,7 +51,7 @@ from .serializers import (
     PaymentSerializer, SellerPaymentProfileSerializer, CommissionSerializer,
     SellerAllocationSerializer, SettlementSerializer, WebhookEventSerializer
 )
-from .permissions import IsAdminUserRole, IsManufacturerUser, IsApprovedManufacturer, IsApprovedCourierUser
+from .permissions import IsAdminUserRole, IsManufacturerUser, IsApprovedManufacturer, IsApprovedCourierUser, get_active_manufacturer_profile
 from .services import FinancialCalculator, OrderService, PaymentService, SettlementService, RewardService
 from .payments import (
     MarketplacePaymentService, CommissionEngine, to_paise, to_rupees,
@@ -136,9 +136,8 @@ class LoginView(views.APIView):
                 }, status=status.HTTP_403_FORBIDDEN)
 
             refresh = RefreshToken.for_user(user)
-            mfg_profile = None
-            if hasattr(user, 'manufacturer_profile'):
-                mfg_profile = ManufacturerProfileSerializer(user.manufacturer_profile).data
+            mfg_obj = get_active_manufacturer_profile(user)
+            mfg_profile = ManufacturerProfileSerializer(mfg_obj).data if mfg_obj else None
 
             courier_profile = None
             if hasattr(user, 'courier_profile'):
@@ -168,9 +167,8 @@ class CurrentUserView(views.APIView):
 
     def get(self, request):
         user = request.user
-        mfg_profile = None
-        if hasattr(user, 'manufacturer_profile'):
-            mfg_profile = ManufacturerProfileSerializer(user.manufacturer_profile).data
+        mfg_obj = get_active_manufacturer_profile(user)
+        mfg_profile = ManufacturerProfileSerializer(mfg_obj).data if mfg_obj else None
 
         courier_profile = None
         if hasattr(user, 'courier_profile'):
@@ -296,7 +294,10 @@ class VerifyEmailOTPView(views.APIView):
 
         # If logging in, authenticate or create customer user
         if purpose == 'LOGIN':
-            user = User.objects.filter(email__iexact=email).first()
+            user = (
+                User.objects.filter(email__iexact=email, manufacturer_profile__is_deleted=False).first()
+                or User.objects.filter(email__iexact=email).first()
+            )
             if user:
                 if getattr(user, 'is_banned', False) or not user.is_active:
                     reason = getattr(user, 'ban_reason', None) or 'Platform policy or compliance violation.'
@@ -321,9 +322,8 @@ class VerifyEmailOTPView(views.APIView):
                 CustomerProfile.objects.get_or_create(user=user)
 
             refresh = RefreshToken.for_user(user)
-            mfg_profile = None
-            if hasattr(user, 'manufacturer_profile'):
-                mfg_profile = ManufacturerProfileSerializer(user.manufacturer_profile).data
+            mfg_obj = get_active_manufacturer_profile(user)
+            mfg_profile = ManufacturerProfileSerializer(mfg_obj).data if mfg_obj else None
 
             return Response({
                 'verified': True,
@@ -2379,11 +2379,15 @@ class ManufacturerProfileView(views.APIView):
     permission_classes = [IsManufacturerUser]
 
     def get(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            raise Http404("No ManufacturerProfile matches the given query.")
         return Response(ManufacturerProfileSerializer(profile).data)
 
     def patch(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            raise Http404("No ManufacturerProfile matches the given query.")
         restricted_keys = ['status', 'commission_rate_override', 'is_verified_producer', 'admin_review_notes']
         data = {k: v for k, v in request.data.items() if k not in restricted_keys}
         serializer = ManufacturerProfileSerializer(profile, data=data, partial=True)
@@ -2411,7 +2415,7 @@ class ManufacturerProductViewSet(viewsets.ModelViewSet):
         return ProductSerializer
 
     def get_queryset(self):
-        profile = ManufacturerProfile.objects.filter(user=self.request.user, is_deleted=False).first()
+        profile = get_active_manufacturer_profile(self.request.user)
         if not profile:
             return Product.objects.none()
         prefetch_fields = ('reviews',) if self.action == 'list' else ('images', 'reviews')
@@ -2452,7 +2456,7 @@ class ManufacturerProductViewSet(viewsets.ModelViewSet):
                 )
 
     def perform_create(self, serializer):
-        profile = ManufacturerProfile.objects.filter(user=self.request.user, is_deleted=False).first()
+        profile = get_active_manufacturer_profile(self.request.user)
         if not profile:
             raise serializers.ValidationError({
                 'detail': 'No active ManufacturerProfile found for your account. Please complete your Seller Brand Setup before publishing products.'
@@ -2538,7 +2542,9 @@ class ManufacturerOrdersView(views.APIView):
     permission_classes = [IsManufacturerUser]
 
     def get(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            return Response([], status=status.HTTP_200_OK)
         items = OrderItem.objects.filter(manufacturer=profile).select_related('order', 'product').order_by('-order__created_at')
 
         results = []
@@ -2679,7 +2685,9 @@ class ManufacturerFinancialsView(views.APIView):
     permission_classes = [IsManufacturerUser]
 
     def get(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            return Response([], status=status.HTTP_200_OK)
         items = OrderItem.objects.filter(manufacturer=profile, order__payment_status=Order.PaymentStatus.PAID)
 
         total_gross_sales = sum(item.subtotal for item in items)
@@ -5609,7 +5617,9 @@ class SellerPaymentProfileView(views.APIView):
     permission_classes = [IsManufacturerUser]
 
     def get(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            return Response([], status=status.HTTP_200_OK)
         payment_profile, created = SellerPaymentProfile.objects.get_or_create(
             seller=profile,
             defaults={
@@ -5647,7 +5657,9 @@ class SellerSettlementsView(views.APIView):
     permission_classes = [IsManufacturerUser]
 
     def get(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            return Response([], status=status.HTTP_200_OK)
 
         allocations = SellerAllocation.objects.filter(seller=profile)
         total_gross = allocations.aggregate(Sum('gross_allocated_amount'))['gross_allocated_amount__sum'] or Decimal('0.00')
@@ -5690,7 +5702,9 @@ class SellerTransactionsView(views.APIView):
     permission_classes = [IsManufacturerUser]
 
     def get(self, request):
-        profile = get_object_or_404(ManufacturerProfile, user=request.user)
+        profile = get_active_manufacturer_profile(request.user)
+        if not profile:
+            return Response([], status=status.HTTP_200_OK)
         allocations = SellerAllocation.objects.filter(seller=profile).order_by('-created_at')
         return Response(SellerAllocationSerializer(allocations[:100], many=True).data)
 
