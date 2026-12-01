@@ -145,7 +145,7 @@ function SellerSalesChart({ orders = [], range = '30D', totalSalesFallback = 0 }
 }
 
 export default function ManufacturerPortalPage() {
-  const { user, isManufacturer, isAuthorizedToSell, login, loginWithOtp, logout, loading: authLoading, platformSettings } = useAuth();
+  const { user, mfgProfile, isManufacturer, isAuthorizedToSell, login, loginWithOtp, logout, loading: authLoading, platformSettings } = useAuth();
   const minProductPrice = parseFloat(platformSettings?.minimum_product_price || 101);
   const navigate = useNavigate();
   const toast = useToast();
@@ -167,7 +167,8 @@ export default function ManufacturerPortalPage() {
       return null;
     }
   })();
-  const [profile, setProfile] = useState(() => initialPortalCache?.profile || null);
+  const [profile, setProfile] = useState(() => initialPortalCache?.profile || mfgProfile || null);
+  const [profileLoadError, setProfileLoadError] = useState('');
   const [products, setProducts] = useState(() => initialPortalCache?.products || []);
   const [categories, setCategories] = useState(() => initialPortalCache?.categories || []);
   const [orders, setOrders] = useState(() => initialPortalCache?.orders || []);
@@ -336,16 +337,20 @@ export default function ManufacturerPortalPage() {
 
   const loadData = async () => {
     if (!profile) setLoading(true);
+    setProfileLoadError('');
     try {
       // Unblock Seller Studio shell immediately as soon as profile resolves
       const profPromise = api.getManufacturerProfile().then((profData) => {
         setProfile(profData);
+        setProfileLoadError('');
         setLoading(false);
         return profData;
       }).catch((profErr) => {
         if (profErr?.status === 404) {
           setProfile(null);
           try { sessionStorage.removeItem('wangs_seller_portal_v1'); } catch {}
+        } else {
+          setProfileLoadError(profErr?.message || 'Unable to connect to Seller Studio.');
         }
         throw profErr;
       });
@@ -836,8 +841,44 @@ export default function ManufacturerPortalPage() {
     );
   }
 
-  // 2. Logged in, but seller profile not found or pending brand setup
+  // 2. Logged in, but seller profile not found or temporary backend error
   if (!profile) {
+    if (profileLoadError) {
+      return (
+        <div className="max-w-xl mx-auto py-16 px-4 text-center space-y-4">
+          <div className="w-16 h-16 bg-red-50 border border-red-200 text-red-700 rounded-3xl flex items-center justify-center mx-auto shadow-sm">
+            <AlertTriangle size={28} />
+          </div>
+          <h2 className="font-serif text-2xl font-bold text-stone-900">
+            Seller Studio Temporarily Unavailable
+          </h2>
+          <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
+            {profileLoadError}
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
+            <button
+              type="button"
+              onClick={loadData}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-forest-900 hover:bg-forest-950 text-white rounded-xl text-xs font-bold shadow transition-all cursor-pointer"
+            >
+              <RefreshCw size={14} />
+              <span>Retry Loading Dashboard</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/manufacturer/login');
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 rounded-xl text-xs font-bold transition-all cursor-pointer"
+            >
+              Sign In with Seller Account
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="max-w-xl mx-auto py-16 px-4 text-center space-y-4">
         <div className="w-16 h-16 bg-amber-50 border border-amber-200 text-amber-700 rounded-3xl flex items-center justify-center mx-auto shadow-sm">
@@ -852,7 +893,7 @@ export default function ManufacturerPortalPage() {
               Welcome, Authorized Seller!
             </h2>
             <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
-              Your seller account has been approved by the Wangs Administrator. Click below to complete your brand setup so your products can go live immediately.
+              Your seller account (<span className="font-mono font-semibold text-stone-800">{user?.email || user?.username}</span>) has been approved by the Wangs Administrator, but has no brand profile yet. Click below to complete your brand setup or sign in with your existing brand account.
             </p>
             <div className="pt-2 flex flex-wrap items-center justify-center gap-2.5">
               <Link
