@@ -102,7 +102,7 @@ export default function BrandCard({ brand, compact = false }) {
             <span className="truncate">{location}</span>
           </p>
 
-          <p className="mt-2 sm:mt-2.5 text-[11px] sm:text-xs text-on-surface-variant line-clamp-2 leading-relaxed">
+          <p className="mt-1.5 text-[11px] sm:text-xs text-on-surface-variant line-clamp-1 leading-relaxed">
             {tagline}
           </p>
         </div>

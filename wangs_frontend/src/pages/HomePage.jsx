@@ -1152,10 +1152,10 @@ export default function HomePage() {
               </h1>
 
               <p
-                className="hero-dc-rise m-0 text-[19px] leading-[1.65] text-[#4A4036] max-w-[460px]"
+                className="hero-dc-rise m-0 text-[18px] leading-[1.6] text-[#4A4036] max-w-[440px]"
                 style={{ '--i': 3 }}
               >
-                Small-batch, hand-ground and slow-fermented by local families. Every jar carries its maker’s name.
+                Small-batch regional pickles made by local families.
               </p>
 
               <div className="hero-dc-rise flex gap-3.5 flex-wrap" style={{ '--i': 4 }}>
@@ -1454,10 +1454,10 @@ export default function HomePage() {
               </div>
 
               <h2 className="font-serif text-[21px] sm:text-3xl font-bold text-stone-900 leading-tight">
-                Discover Authentic Regional Flavours.
+                Authentic Regional Flavours.
               </h2>
               <p className="text-xs sm:text-sm text-stone-600 leading-relaxed line-clamp-2 sm:line-clamp-none">
-                Wangs (Wangs Marketplace) is an Indian online regional food marketplace that originated in Nagaland, India. Starting with authentic Naga pickles, Wangs connects independent regional food makers directly with customers for online shopping and plans to expand its catalogue of regional food products across India.
+                Originating in Nagaland, Wangs connects independent regional pickle makers directly with customers across India.
               </p>
             </div>
 

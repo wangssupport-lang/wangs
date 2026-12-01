@@ -53,16 +53,16 @@ export default function BrandsPage() {
         description="Explore independent pickle makers and regional food brands on Wangs. Discover traditional recipes and small-batch products from across India."
         canonicalPath="/brands"
       />
-      <section className="relative mb-8 sm:mb-10 overflow-hidden rounded-3xl bg-surface-container-low border border-outline-variant/30 px-6 py-8 sm:px-10 sm:py-12 shadow-xs">
-        <div className="relative max-w-2xl">
+      <section className="relative mb-6 sm:mb-8 overflow-hidden rounded-3xl bg-surface-container-low border border-outline-variant/30 px-6 py-6 sm:px-8 sm:py-8 shadow-xs">
+        <div className="relative max-w-xl">
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary">
-            <Store size={15} /> The heritage kitchens behind the pantry
+            <Store size={15} /> Verified Makers
           </p>
-          <h1 className="mt-3 font-serif text-3xl font-medium leading-tight text-on-surface sm:text-5xl">
-            Explore Verified Pickle Brands
+          <h1 className="mt-2 font-serif text-3xl font-medium leading-tight text-on-surface sm:text-4xl">
+            Pickle Brands
           </h1>
-          <p className="mt-3 max-w-xl text-sm leading-relaxed text-on-surface-variant sm:text-base">
-            Every recipe carries a regional heritage story. Get to know the independent village kitchens and verified artisanal makers crafting authentic small-batch pickles.
+          <p className="mt-2 text-sm leading-relaxed text-on-surface-variant">
+            Independent regional kitchens crafting small-batch pickles.
           </p>
         </div>
       </section>
@@ -89,7 +89,7 @@ export default function BrandsPage() {
       ) : (
         <div className="rounded-2xl border border-outline-variant/30 bg-surface-container-lowest p-10 text-center">
           <h2 className="font-serif text-2xl font-semibold text-on-surface">More Brand Kitchens Coming Soon</h2>
-          <p className="mt-2 text-sm text-on-surface-variant">We’re onboarding independent regional food makers from Nagaland and across India to bring you more authentic small-batch recipes.</p>
+          <p className="mt-2 text-sm text-on-surface-variant">New regional food makers are being onboarded.</p>
         </div>
       )}
 
