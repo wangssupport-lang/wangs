@@ -21,7 +21,7 @@ export default function BrandCard({ brand, compact = false }) {
   const targetUrl = `/products?brand=${encodeURIComponent(brandSlug)}`;
   const location = brand.location_district || brand.location || 'Artisan Workshop';
   const tagline = brand.tagline || brand.brand_story || 'Small-batch authentic artisanal brand';
-  const rawImage = brand.logo_image || brand.cover_image || '';
+  const rawImage = brand.logo_image || '';
   const brandImage = rawImage ? resolveProductImage(rawImage) : '';
 
   // Minimal mode for Homepage Showcase (Logo and brand name in same row)

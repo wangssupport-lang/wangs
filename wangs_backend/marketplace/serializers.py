@@ -717,12 +717,6 @@ class BrandSerializer(serializers.ModelSerializer):
         if obj.logo_image and str(obj.logo_image).strip():
             raw = str(obj.logo_image).strip()
             return f"/api/brands/{obj.id}/image/?kind=logo" if raw.startswith('data:image/') else raw
-        approved = self._get_approved_products(obj)
-        first_prod = approved[0] if approved else (list(obj.products.all())[:1] or [None])[0]
-        if first_prod:
-            img = self._get_first_product_image(first_prod)
-            if img:
-                return img
         if obj.hero_banner and str(obj.hero_banner).strip():
             raw = str(obj.hero_banner).strip()
             return f"/api/brands/{obj.id}/image/?kind=cover" if raw.startswith('data:image/') else raw
