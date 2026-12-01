@@ -1,7 +1,7 @@
 import net from 'net';
 import tls from 'tls';
 
-function sendGmailPure({ to, subject, html, user = 'wangssupport@gmail.com', pass = 'xphhqfosryvzyscc' }) {
+function sendGmailPure({ to, subject, html, user, pass }) {
   return new Promise((resolve, reject) => {
     const cleanPass = pass.replace(/\s+/g, '');
     let socket = net.createConnection(587, 'smtp.gmail.com');
@@ -67,7 +67,7 @@ function sendGmailPure({ to, subject, html, user = 'wangssupport@gmail.com', pas
           tlsSocket = tls.connect({
             socket: socket,
             host: 'smtp.gmail.com',
-            rejectUnauthorized: false
+            rejectUnauthorized: true
           }, () => {
             stage = 'EHLO_TLS';
             tlsSocket.on('data', onData);
@@ -224,10 +224,10 @@ export default async function handler(req, res) {
 
   const body = await parseBody(req);
   const { to, subject, html, secret } = body;
-  const expectedSecret = process.env.MAIL_RELAY_SECRET || 'wangs-internal-mail-secret-key-2026';
+  const expectedSecret = process.env.MAIL_RELAY_SECRET || '';
   const providedSecret = secret || req.headers?.['x-relay-secret'];
 
-  if (providedSecret !== expectedSecret) {
+  if (!expectedSecret || providedSecret !== expectedSecret) {
     return sendResponse(res, 401, { error: 'Unauthorized relay request' });
   }
 
@@ -236,8 +236,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const user = process.env.EMAIL_HOST_USER || 'wangssupport@gmail.com';
-    const pass = (process.env.EMAIL_HOST_PASSWORD || 'xphhqfosryvzyscc').replace(/\s+/g, '');
+    const user = process.env.EMAIL_HOST_USER || '';
+    const pass = (process.env.EMAIL_HOST_PASSWORD || '').replace(/\s+/g, '');
+    if (!user || !pass) {
+      return sendResponse(res, 500, { success: false, error: 'Relay SMTP credentials not configured.' });
+    }
     const result = await sendGmailPure({ to, subject, html, user, pass });
     return sendResponse(res, 200, { success: true, message: result.message });
   } catch (err) {

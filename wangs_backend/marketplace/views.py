@@ -269,14 +269,26 @@ class VerifyEmailOTPView(views.APIView):
         if not email or not otp_code:
             return Response({'detail': 'Email and 6-digit OTP code are required.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        attempt_key = f"otp_fail:{purpose}:{email}"
+        failed_attempts = cache.get(attempt_key, 0)
+        if failed_attempts >= 5:
+            return Response(
+                {'detail': 'Too many failed verification attempts. Please request a new OTP code.'},
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
         otp_record = EmailOTP.objects.filter(
             email=email,
+            purpose=purpose,
             otp_code=otp_code,
             is_used=False
         ).order_by('-created_at').first()
 
         if not otp_record or not otp_record.is_valid():
+            cache.set(attempt_key, failed_attempts + 1, timeout=600)
             return Response({'detail': 'Invalid or expired OTP code. Please request a new code.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        cache.delete(attempt_key)
 
         # Mark OTP as consumed
         otp_record.is_used = True
@@ -2287,6 +2299,18 @@ class ManufacturerRegisterView(views.APIView):
         email = request.data.get('email', '').strip().lower()
 
         if not user and email:
+            # Require a recently verified SELLER OTP before binding to an existing authorized user
+            # or minting a session token for unauthenticated requests.
+            has_verified_otp = EmailOTP.objects.filter(
+                email=email,
+                purpose='SELLER',
+                is_used=True,
+                created_at__gte=timezone.now() - datetime.timedelta(minutes=30),
+            ).exists()
+            if not has_verified_otp:
+                return Response({
+                    'detail': 'Please verify your email address via OTP before submitting your seller application.'
+                }, status=status.HTTP_403_FORBIDDEN)
             existing_user = User.objects.filter(email__iexact=email).first()
             if existing_user:
                 user = existing_user
