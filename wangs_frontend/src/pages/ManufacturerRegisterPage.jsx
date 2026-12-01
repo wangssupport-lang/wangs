@@ -62,7 +62,7 @@ function formatCountdown(totalSeconds) {
 
 export default function ManufacturerRegisterPage() {
   const navigate = useNavigate();
-  const { user, isAuthorizedToSell, isManufacturer, allowSellerRegistration, refreshUser } = useAuth();
+  const { user, isAuthorizedToSell, isManufacturer, mfgProfile, allowSellerRegistration, refreshUser } = useAuth();
 
   // Multi-step registration flow: 1 = Contact & Credentials, 2 = Regulatory & Story, 3 = Bank & Passbook
   const [currentStep, setCurrentStep] = useState(1);
@@ -786,8 +786,8 @@ export default function ManufacturerRegisterPage() {
     );
   };
 
-  // If user is already an approved manufacturer, give shortcut to dashboard
-  if (isManufacturer) {
+  // If user already has an active ManufacturerProfile, give shortcut to dashboard
+  if (isManufacturer && mfgProfile) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-16 text-center">
         <div className="bg-white p-8 rounded-3xl border border-stone-200 shadow-md space-y-4">
