@@ -306,7 +306,11 @@ class SameDayService:
         zone = loc['zone']
 
         approved_sellers = list(
-            ManufacturerProfile.objects.filter(status=ManufacturerProfile.Status.APPROVED).order_by('business_name')
+            ManufacturerProfile.objects.filter(
+                status=ManufacturerProfile.Status.APPROVED,
+                is_deleted=False,
+                user__is_active=True,
+            ).order_by('business_name')
         )
         local_sellers = [
             s for s in approved_sellers
